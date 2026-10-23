@@ -74,6 +74,13 @@ func (t *BitrateTracker) ObserveAt(bitsPerSecond int, now time.Time) {
 		return
 	}
 
+	// A stream does not lose an order of magnitude of bitrate within one track.
+	// Values like that come from the last frames at the end of a file, and
+	// would drag the median towards zero.
+	if t.published.Known && bitsPerSecond*10 < t.published.Kbps*1000 {
+		return
+	}
+
 	if len(t.samples) < bitrateWindow {
 		t.samples = append(t.samples, bitsPerSecond)
 	} else {

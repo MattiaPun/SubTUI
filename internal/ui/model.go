@@ -113,7 +113,9 @@ type model struct {
 	lyricsSongID    string
 	lyricsLoading   bool
 
-	// Audio stream statistics of the current track
+	// Audio stream of the current track. The details and the bitrate are
+	// frozen while playback is paused, so the row never changes on its own.
+	audioInfo    player.AudioInfo
 	bitrateStats player.BitrateTracker
 }
 

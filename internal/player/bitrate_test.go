@@ -140,6 +140,25 @@ func TestBitrateIgnoresSmallDrift(t *testing.T) {
 	}
 }
 
+func TestBitrateIgnoresNearZeroSamples(t *testing.T) {
+	var tracker BitrateTracker
+	start := time.Unix(1_700_000_000, 0)
+
+	feed(&tracker, start, 900000, 900000, 900000, 900000, 900000, 900000)
+	if got := tracker.Summary().Kbps; got != 900 {
+		t.Fatalf("kbps = %d, want 900", got)
+	}
+
+	// mpv reports the bitrate of the last frames at the end of a file.
+	for i := 0; i < 10; i++ {
+		tracker.ObserveAt(8000, start.Add(time.Duration(5+i)*time.Second))
+	}
+
+	if got := tracker.Summary().Kbps; got != 900 {
+		t.Fatalf("near-zero samples moved the value to %d, want 900", got)
+	}
+}
+
 func TestBitrateResetDropsPublishedValue(t *testing.T) {
 	var tracker BitrateTracker
 

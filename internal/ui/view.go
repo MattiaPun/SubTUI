@@ -921,7 +921,7 @@ func mediaPlayerSideSongContent(m model, width int, height int) string {
 	year := fmt.Sprintf(" %s     : %d", highlightStyle.Bold(true).Render("Year"), song.Year)
 	genre := fmt.Sprintf(" %s    : %s", highlightStyle.Bold(true).Render("Genre"), LimitString(song.Genre, width-12))
 	plays := fmt.Sprintf(" %s    : %d", highlightStyle.Bold(true).Render("Plays"), song.PlayCount)
-	format := fmt.Sprintf(" %s   : %s", highlightStyle.Bold(true).Render("Format"), audioFormatInfo(m.playerStatus, m.bitrateStats.Summary(), width-12))
+	format := fmt.Sprintf(" %s   : %s", highlightStyle.Bold(true).Render("Format"), audioFormatInfo(m.audioInfo, m.bitrateStats.Summary(), width-12))
 
 	if song.Rating == 0 {
 		rating = fmt.Sprintf(" %s   : %s", highlightStyle.Bold(true).Render("Rating"), LimitString("No rating", width-12))
@@ -1750,24 +1750,24 @@ func coverArtCellSize(img image.Image, maxWidth int, maxHeight int) (int, int) {
 // Helper: Describe the audio stream mpv is currently decoding. The bitrate is
 // only shown once enough samples were collected, and marked with a tilde when
 // the stream uses a variable bitrate.
-func audioFormatInfo(status player.PlayerStatus, bitrate player.BitrateSummary, maxWidth int) string {
+func audioFormatInfo(info player.AudioInfo, bitrate player.BitrateSummary, maxWidth int) string {
 	var parts []string
 
-	if codec := displayCodec(status.Codec); codec != "" {
+	if codec := displayCodec(info.Codec); codec != "" {
 		parts = append(parts, codec)
 	}
 	if bitrate.Known {
 		prefix := ""
-		if bitrate.VBR || isVariableBitrateCodec(status.Codec) {
+		if bitrate.VBR || isVariableBitrateCodec(info.Codec) {
 			prefix = "~"
 		}
 		parts = append(parts, fmt.Sprintf("%s%d kbps", prefix, bitrate.Kbps))
 	}
-	if status.SampleRate > 0 {
-		parts = append(parts, formatSampleRate(status.SampleRate))
+	if info.SampleRate > 0 {
+		parts = append(parts, formatSampleRate(info.SampleRate))
 	}
-	if status.Channels > 0 {
-		parts = append(parts, fmt.Sprintf("%dch", status.Channels))
+	if info.Channels > 0 {
+		parts = append(parts, fmt.Sprintf("%dch", info.Channels))
 	}
 
 	if len(parts) == 0 {

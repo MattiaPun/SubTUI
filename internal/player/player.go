@@ -35,6 +35,30 @@ type PlayerStatus struct {
 	Channels   int    // Channel count, 0 when unknown.
 }
 
+// AudioInfo describes the audio stream of the loaded track. Unlike the bitrate
+// it does not depend on how far playback progressed, so it can be shown as soon
+// as the file is decoded.
+type AudioInfo struct {
+	Codec      string
+	SampleRate int
+	Channels   int
+}
+
+// AudioInfo returns the stream details carried by the status.
+func (s PlayerStatus) AudioInfo() AudioInfo {
+	return AudioInfo{
+		Codec:      s.Codec,
+		SampleRate: s.SampleRate,
+		Channels:   s.Channels,
+	}
+}
+
+// Complete reports whether every stream detail is known. mpv fills these in
+// once it has decoded the first frames.
+func (a AudioInfo) Complete() bool {
+	return a.Codec != "" && a.Codec != "<nil>" && a.SampleRate > 0
+}
+
 const (
 	volumeStep          = 5
 	mpvSocketTimeout    = 5 * time.Second
