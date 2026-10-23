@@ -61,7 +61,7 @@ func TestAudioFormatInfo(t *testing.T) {
 			name:    "everything known",
 			status:  player.PlayerStatus{Codec: "flac", SampleRate: 44100, Channels: 2},
 			bitrate: player.BitrateSummary{Kbps: 1411, Known: true},
-			want:    "FLAC · 1411 kbps · 44.1 kHz · 2ch",
+			want:    "FLAC · ~1411 kbps · 44.1 kHz · 2ch",
 		},
 		{
 			name:    "variable bitrate is marked",
@@ -138,13 +138,30 @@ func TestMediaPlayerShowsFormatRow(t *testing.T) {
 	}
 
 	content = ansi.Strip(mediaPlayerSideSongContent(m, 62, 12))
-	if !strings.Contains(content, "Format   : FLAC · 1411 kbps · 44.1 kHz · 2ch") {
+	if !strings.Contains(content, "Format   : FLAC · ~1411 kbps · 44.1 kHz · 2ch") {
 		t.Fatalf("format row is missing or malformed:\n%s", content)
 	}
 
 	// The properties panel keeps the same size it had before the row was added.
 	if got := lipgloss.Height(content); got != 12 {
 		t.Fatalf("properties panel height = %d, want 12", got)
+	}
+}
+
+func TestVariableBitrateCodecs(t *testing.T) {
+	variable := []string{"flac", "alac", "wavpack", "ape", "tta", "truehd", "mlp", "pcm_s16le", "dsd_lsbf"}
+	constant := []string{"mp3", "mp3float", "aac", "opus", "vorbis", "ac3", ""}
+
+	for _, codec := range variable {
+		if !isVariableBitrateCodec(codec) {
+			t.Errorf("%q should be treated as variable bitrate", codec)
+		}
+	}
+
+	for _, codec := range constant {
+		if isVariableBitrateCodec(codec) {
+			t.Errorf("%q should not be treated as variable bitrate", codec)
+		}
 	}
 }
 
@@ -168,6 +185,31 @@ func TestMediaPlayerShowsVariableBitrate(t *testing.T) {
 	content := ansi.Strip(mediaPlayerSideSongContent(m, 62, 12))
 	if !strings.Contains(content, "Format   : MP3 · ~208 kbps") {
 		t.Fatalf("variable bitrate is not marked with a tilde:\n%s", content)
+	}
+}
+
+func TestLosslessBitrateIsMarkedAsVariable(t *testing.T) {
+	InitStyles()
+
+	m := model{
+		queue:      []api.Song{{ID: "1", Title: "Song", Artist: "Artist", Album: "Album"}},
+		queueIndex: 0,
+		playerStatus: player.PlayerStatus{
+			Codec:      "flac",
+			SampleRate: 44100,
+			Channels:   2,
+		},
+	}
+
+	// mpv reports the same average for a lossless stream, but the bitrate still
+	// varies by design.
+	for i := 0; i < 6; i++ {
+		m.bitrateStats.Observe(728000)
+	}
+
+	content := ansi.Strip(mediaPlayerSideSongContent(m, 62, 12))
+	if !strings.Contains(content, "Format   : FLAC · ~728 kbps") {
+		t.Fatalf("lossless bitrate is not marked with a tilde:\n%s", content)
 	}
 }
 
