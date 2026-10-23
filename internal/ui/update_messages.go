@@ -310,6 +310,12 @@ func (m model) handleStatus(msg statusMsg) (tea.Model, tea.Cmd) {
 	nowPlaying := isPlaying(m.playerStatus)
 	songChanged := previousStatus.Path != m.playerStatus.Path
 
+	// Bitrate is sampled from the decoder, so it has to be collected per track.
+	if songChanged {
+		m.bitrateStats.Reset()
+	}
+	m.bitrateStats.Observe(m.playerStatus.Bitrate)
+
 	var cmds []tea.Cmd
 	cmds = append(cmds, syncPlayerCmd())
 
@@ -350,6 +356,7 @@ func (m model) handleStatus(msg statusMsg) (tea.Model, tea.Cmd) {
 		m.songLinesOffset = 0
 		m.lyricsSongID = ""
 		m.lyricsLoading = false
+		m.bitrateStats.Reset()
 
 		cmds = append(cmds, tea.SetWindowTitle("SubTUI"))
 		return m, tea.Batch(cmds...)

@@ -112,6 +112,9 @@ type model struct {
 	songLinesOffset int
 	lyricsSongID    string
 	lyricsLoading   bool
+
+	// Audio stream statistics of the current track
+	bitrateStats player.BitrateTracker
 }
 
 type HelpModel struct {

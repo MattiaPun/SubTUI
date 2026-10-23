@@ -52,14 +52,22 @@ func TestFormatSampleRate(t *testing.T) {
 
 func TestAudioFormatInfo(t *testing.T) {
 	tests := []struct {
-		name   string
-		status player.PlayerStatus
-		want   string
+		name    string
+		status  player.PlayerStatus
+		bitrate player.BitrateSummary
+		want    string
 	}{
 		{
-			name:   "everything known",
-			status: player.PlayerStatus{Codec: "flac", Bitrate: 1411200, SampleRate: 44100, Channels: 2},
-			want:   "FLAC · 1411 kbps · 44.1 kHz · 2ch",
+			name:    "everything known",
+			status:  player.PlayerStatus{Codec: "flac", SampleRate: 44100, Channels: 2},
+			bitrate: player.BitrateSummary{Kbps: 1411, Known: true},
+			want:    "FLAC · 1411 kbps · 44.1 kHz · 2ch",
+		},
+		{
+			name:    "variable bitrate is marked",
+			status:  player.PlayerStatus{Codec: "mp3", SampleRate: 44100, Channels: 2},
+			bitrate: player.BitrateSummary{Kbps: 208, VBR: true, Known: true},
+			want:    "MP3 · ~208 kbps · 44.1 kHz · 2ch",
 		},
 		{
 			name:   "no bitrate yet",
@@ -85,7 +93,7 @@ func TestAudioFormatInfo(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := strings.TrimRight(audioFormatInfo(tc.status, 80), " "); got != tc.want {
+			if got := strings.TrimRight(audioFormatInfo(tc.status, tc.bitrate, 80), " "); got != tc.want {
 				t.Fatalf("audioFormatInfo() = %q, want %q", got, tc.want)
 			}
 		})
@@ -93,9 +101,10 @@ func TestAudioFormatInfo(t *testing.T) {
 }
 
 func TestAudioFormatInfoTruncates(t *testing.T) {
-	status := player.PlayerStatus{Codec: "flac", Bitrate: 1411200, SampleRate: 44100, Channels: 2}
+	status := player.PlayerStatus{Codec: "flac", SampleRate: 44100, Channels: 2}
+	bitrate := player.BitrateSummary{Kbps: 1411, Known: true}
 
-	got := audioFormatInfo(status, 20)
+	got := audioFormatInfo(status, bitrate, 20)
 	if w := lipgloss.Width(got); w != 20 {
 		t.Fatalf("width = %d, want 20 (%q)", w, got)
 	}
@@ -112,14 +121,23 @@ func TestMediaPlayerShowsFormatRow(t *testing.T) {
 		queueIndex: 0,
 		playerStatus: player.PlayerStatus{
 			Codec:      "flac",
-			Bitrate:    1411200,
 			SampleRate: 44100,
 			Channels:   2,
 		},
 	}
 
+	// mpv reports the bitrate of the frame it just read, so the row stays
+	// without a bitrate until the tracker collected enough samples.
 	content := ansi.Strip(mediaPlayerSideSongContent(m, 62, 12))
+	if !strings.Contains(content, "Format   : FLAC · 44.1 kHz · 2ch") {
+		t.Fatalf("format row shows a bitrate too early:\n%s", content)
+	}
 
+	for i := 0; i < 6; i++ {
+		m.bitrateStats.Observe(1411200)
+	}
+
+	content = ansi.Strip(mediaPlayerSideSongContent(m, 62, 12))
 	if !strings.Contains(content, "Format   : FLAC · 1411 kbps · 44.1 kHz · 2ch") {
 		t.Fatalf("format row is missing or malformed:\n%s", content)
 	}
@@ -127,6 +145,29 @@ func TestMediaPlayerShowsFormatRow(t *testing.T) {
 	// The properties panel keeps the same size it had before the row was added.
 	if got := lipgloss.Height(content); got != 12 {
 		t.Fatalf("properties panel height = %d, want 12", got)
+	}
+}
+
+func TestMediaPlayerShowsVariableBitrate(t *testing.T) {
+	InitStyles()
+
+	m := model{
+		queue:      []api.Song{{ID: "1", Title: "Song", Artist: "Artist", Album: "Album"}},
+		queueIndex: 0,
+		playerStatus: player.PlayerStatus{
+			Codec:      "mp3",
+			SampleRate: 44100,
+			Channels:   2,
+		},
+	}
+
+	for _, kbps := range []int{128, 320, 192, 256, 96, 320, 160, 224} {
+		m.bitrateStats.Observe(kbps * 1000)
+	}
+
+	content := ansi.Strip(mediaPlayerSideSongContent(m, 62, 12))
+	if !strings.Contains(content, "Format   : MP3 · ~208 kbps") {
+		t.Fatalf("variable bitrate is not marked with a tilde:\n%s", content)
 	}
 }
 

@@ -921,7 +921,7 @@ func mediaPlayerSideSongContent(m model, width int, height int) string {
 	year := fmt.Sprintf(" %s     : %d", highlightStyle.Bold(true).Render("Year"), song.Year)
 	genre := fmt.Sprintf(" %s    : %s", highlightStyle.Bold(true).Render("Genre"), LimitString(song.Genre, width-12))
 	plays := fmt.Sprintf(" %s    : %d", highlightStyle.Bold(true).Render("Plays"), song.PlayCount)
-	format := fmt.Sprintf(" %s   : %s", highlightStyle.Bold(true).Render("Format"), audioFormatInfo(m.playerStatus, width-12))
+	format := fmt.Sprintf(" %s   : %s", highlightStyle.Bold(true).Render("Format"), audioFormatInfo(m.playerStatus, m.bitrateStats.Summary(), width-12))
 
 	if song.Rating == 0 {
 		rating = fmt.Sprintf(" %s   : %s", highlightStyle.Bold(true).Render("Rating"), LimitString("No rating", width-12))
@@ -1747,15 +1747,21 @@ func coverArtCellSize(img image.Image, maxWidth int, maxHeight int) (int, int) {
 	return width, height
 }
 
-// Helper: Describe the audio stream mpv is currently decoding.
-func audioFormatInfo(status player.PlayerStatus, maxWidth int) string {
+// Helper: Describe the audio stream mpv is currently decoding. The bitrate is
+// only shown once enough samples were collected, and marked with a tilde when
+// the stream uses a variable bitrate.
+func audioFormatInfo(status player.PlayerStatus, bitrate player.BitrateSummary, maxWidth int) string {
 	var parts []string
 
 	if codec := displayCodec(status.Codec); codec != "" {
 		parts = append(parts, codec)
 	}
-	if status.Bitrate > 0 {
-		parts = append(parts, fmt.Sprintf("%d kbps", int(math.Round(float64(status.Bitrate)/1000))))
+	if bitrate.Known {
+		prefix := ""
+		if bitrate.VBR {
+			prefix = "~"
+		}
+		parts = append(parts, fmt.Sprintf("%s%d kbps", prefix, bitrate.Kbps))
 	}
 	if status.SampleRate > 0 {
 		parts = append(parts, formatSampleRate(status.SampleRate))
