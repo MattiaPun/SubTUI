@@ -3,6 +3,7 @@ package ui
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/MattiaPun/SubTUI/v2/internal/api"
 	"github.com/MattiaPun/SubTUI/v2/internal/player"
@@ -178,8 +179,9 @@ func TestMediaPlayerShowsVariableBitrate(t *testing.T) {
 		},
 	}
 
-	for _, kbps := range []int{128, 320, 192, 256, 96, 320, 160, 224} {
-		m.bitrateStats.Observe(kbps * 1000)
+	start := time.Now()
+	for i, kbps := range []int{128, 320, 192, 256, 96, 320, 160, 224, 288, 128, 192, 224} {
+		m.bitrateStats.ObserveAt(kbps*1000, start.Add(time.Duration(i)*time.Second))
 	}
 
 	content := ansi.Strip(mediaPlayerSideSongContent(m, 62, 12))
