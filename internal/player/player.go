@@ -21,14 +21,18 @@ var (
 )
 
 type PlayerStatus struct {
-	Title    string
-	Artist   string
-	Album    string
-	Current  float64
-	Duration float64
-	Paused   bool
-	Volume   float64
-	Path     string
+	Title      string
+	Artist     string
+	Album      string
+	Current    float64
+	Duration   float64
+	Paused     bool
+	Volume     float64
+	Path       string
+	Codec      string // Audio codec of the decoded stream, as reported by mpv (e.g. "flac").
+	Bitrate    int    // Bits per second, 0 when mpv does not know it yet.
+	SampleRate int    // Hz, 0 when unknown.
+	Channels   int    // Channel count, 0 when unknown.
 }
 
 const (
@@ -308,14 +312,28 @@ func GetPlayerStatus() PlayerStatus {
 
 	path := mpvClient.GetProperty("path")
 
+	// Audio stream details. These describe what mpv is actually decoding,
+	// which can differ from the file stored on the server.
+	codec := mpvClient.GetProperty("audio-codec-name")
+	if codec == "<nil>" {
+		codec = ""
+	}
+	bitrate, _ := mpvClient.GetFloatProperty("audio-bitrate")
+	sampleRate, _ := mpvClient.GetFloatProperty("audio-params/samplerate")
+	channels, _ := mpvClient.GetFloatProperty("audio-params/channel-count")
+
 	return PlayerStatus{
-		Title:    fmt.Sprintf("%v", title),
-		Artist:   fmt.Sprintf("%v", artist),
-		Album:    fmt.Sprintf("%v", album),
-		Current:  pos,
-		Duration: dur,
-		Paused:   paused,
-		Volume:   vol,
-		Path:     fmt.Sprintf("%v", path),
+		Title:      fmt.Sprintf("%v", title),
+		Artist:     fmt.Sprintf("%v", artist),
+		Album:      fmt.Sprintf("%v", album),
+		Current:    pos,
+		Duration:   dur,
+		Paused:     paused,
+		Volume:     vol,
+		Path:       fmt.Sprintf("%v", path),
+		Codec:      codec,
+		Bitrate:    int(bitrate),
+		SampleRate: int(sampleRate),
+		Channels:   int(channels),
 	}
 }
