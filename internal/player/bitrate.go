@@ -12,15 +12,16 @@ const (
 	bitrateWindow = 20
 	// bitrateMinSamples is the number of samples needed before a bitrate is
 	// reported. Demuxers report the bitrate of the frame they just read, so the
-	// first values of a track are missing or far off.
-	bitrateMinSamples = 6
+	// first values of a track are missing or far off. Two samples are one second
+	// of playback, which is the first moment the number means anything.
+	bitrateMinSamples = 2
 	// bitratePublishInterval is the shortest time between two changes of the
 	// displayed value. Polling is faster than the demuxer settles, and updating
 	// the screen on every poll makes the number flicker.
 	bitratePublishInterval = time.Second
 	// bitratePublishChange is the relative change that counts as a new value.
 	// Smaller drifts are not worth redrawing the number for.
-	bitratePublishChange = 0.02
+	bitratePublishChange = 0.05
 	// bitrateVBRChange is the relative difference between two neighbouring
 	// samples that counts as a change.
 	bitrateVBRChange = 0.05

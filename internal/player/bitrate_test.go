@@ -33,15 +33,15 @@ func TestBitrateHiddenUntilEnoughSamples(t *testing.T) {
 		t.Fatalf("tracker with only zero samples reports %+v, want unknown", got)
 	}
 
-	feed(&tracker, now, 320000, 320000, 320000, 320000, 320000)
+	feed(&tracker, now, 320000)
 	if got := tracker.Summary(); got.Known {
-		t.Fatalf("five samples report %+v, want unknown until six arrive", got)
+		t.Fatalf("one sample reports %+v, want unknown", got)
 	}
 
-	tracker.ObserveAt(320000, now.Add(3*time.Second))
+	tracker.ObserveAt(320000, now.Add(time.Second))
 	got := tracker.Summary()
 	if !got.Known || got.Kbps != 320 {
-		t.Fatalf("summary = %+v, want known 320 kbps", got)
+		t.Fatalf("summary = %+v, want known 320 kbps after one second", got)
 	}
 }
 
