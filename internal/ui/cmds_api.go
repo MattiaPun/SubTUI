@@ -219,26 +219,35 @@ var (
 	lyricsCache     *lyricscache.Cache
 )
 
+// lyricsCacheConfig translates [cache.lyrics] settings into a lyricscache.Config.
+func lyricsCacheConfig(settings api.CacheLyrics) lyricscache.Config {
+	dir := settings.Dir
+	if dir == "" {
+		userCacheDir, err := os.UserCacheDir()
+		if err != nil {
+			userCacheDir = os.TempDir()
+		}
+		dir = filepath.Join(userCacheDir, "subtui", "lyrics")
+	}
+
+	maxDiskBytes := int64(settings.MaxSizeMB) << 20
+	if settings.MaxSizeMB <= 0 {
+		// lyricscache.New treats 0 as "use default", so pass -1 to disable disk caching.
+		maxDiskBytes = -1
+	}
+
+	return lyricscache.Config{
+		Dir:          dir,
+		MaxDiskBytes: maxDiskBytes,
+	}
+}
+
 // getLyricsCache lazily creates the shared lyrics cache from the settings in
 // the [cache.lyrics] section.
 func getLyricsCache() *lyricscache.Cache {
 	lyricsCacheOnce.Do(func() {
-		settings := api.AppConfig.Cache.Lyrics
-
-		dir := settings.Dir
-		if dir == "" {
-			userCacheDir, err := os.UserCacheDir()
-			if err != nil {
-				userCacheDir = os.TempDir()
-			}
-			dir = filepath.Join(userCacheDir, "subtui", "lyrics")
-		}
-
 		lyricsCache = lyricscache.New(
-			lyricscache.Config{
-				Dir:          dir,
-				MaxDiskBytes: int64(settings.MaxSizeMB) << 20,
-			},
+			lyricsCacheConfig(api.AppConfig.Cache.Lyrics),
 			api.SubsonicGetLyrics,
 		)
 	})

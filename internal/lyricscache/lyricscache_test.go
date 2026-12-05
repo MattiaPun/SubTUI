@@ -242,3 +242,31 @@ func TestCacheFilesDoNotUseSongIDs(t *testing.T) {
 		t.Fatal("different song ids map to the same file")
 	}
 }
+
+func TestDiskDisabledWhenMaxDiskNegative(t *testing.T) {
+	dir := t.TempDir()
+	calls := 0
+
+	cache := New(Config{Dir: dir, MaxDiskBytes: -1}, func(string) ([]api.StructuredLyrics, error) {
+		calls++
+		return lyrics("memory only"), nil
+	})
+
+	if _, err := cache.Get("song-1"); err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if _, err := cache.Get("song-1"); err != nil {
+		t.Fatalf("second Get: %v", err)
+	}
+	if calls != 1 {
+		t.Fatalf("expected 1 fetch call, got %d", calls)
+	}
+
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("expected no disk files when disk cache is disabled, got %d", len(entries))
+	}
+}
