@@ -17,6 +17,7 @@ func (ins *Instance) GetStatus() string {
 
 func (ins *Instance) UpdateStatus(status string)    {}
 func (ins *Instance) UpdatePosition(position int64) {}
+func (ins *Instance) UpdateVolume(volume float64)   {}
 func (ins *Instance) UpdateMetadata(meta Metadata)  {}
 func (ins *Instance) ClearMetadata()                {}
 func (ins *Instance) Close()                        {}

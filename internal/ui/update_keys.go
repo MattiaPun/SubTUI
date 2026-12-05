@@ -940,12 +940,18 @@ func mediaSongPrev(m model, msg tea.Msg) (tea.Model, tea.Cmd) {
 func mediaVolumeUp(m model, _ tea.Msg) (tea.Model, tea.Cmd) {
 	player.VolumeUp()
 	m.playerStatus.Volume = player.GetVolume()
+	if m.dbusInstance != nil {
+		m.dbusInstance.UpdateVolume(m.playerStatus.Volume / 100.0)
+	}
 	return m, nil
 }
 
 func mediaVolumeDown(m model, _ tea.Msg) (tea.Model, tea.Cmd) {
 	player.VolumeDown()
 	m.playerStatus.Volume = player.GetVolume()
+	if m.dbusInstance != nil {
+		m.dbusInstance.UpdateVolume(m.playerStatus.Volume / 100.0)
+	}
 	return m, nil
 }
 

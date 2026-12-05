@@ -88,6 +88,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case integration.SetPositionMsg:
 		return m.handleIntegrationSetPosition(msg)
 
+	case integration.SetVolumeMsg:
+		return m.handleIntegrationSetVolume(msg)
+
 	case SetDiscordMsg:
 		return m.handleSetDiscord(msg)
 

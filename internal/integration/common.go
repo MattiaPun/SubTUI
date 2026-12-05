@@ -27,6 +27,9 @@ type PreviousSongMsg struct{}
 type SetPositionMsg struct {
 	Position int64
 }
+type SetVolumeMsg struct {
+	Volume float64
+}
 
 func (m Metadata) LengthInMicroseconds() int64 {
 	return int64(m.Duration * 1000000)

@@ -40,7 +40,7 @@ func Init(p *tea.Program) *Instance {
 		"/org/mpris/MediaPlayer2",
 		map[string]map[string]*prop.Prop{
 			"org.mpris.MediaPlayer2":        rootProps,
-			"org.mpris.MediaPlayer2.Player": playerProps,
+			"org.mpris.MediaPlayer2.Player": newPlayerProps(p),
 		},
 	)
 
@@ -83,6 +83,20 @@ func (ins *Instance) UpdatePosition(position int64) {
 	}
 
 	_ = ins.props.Set("org.mpris.MediaPlayer2.Player", "Position", dbus.MakeVariant(position))
+}
+
+func (ins *Instance) UpdateVolume(volume float64) {
+	if ins == nil || ins.props == nil {
+		return
+	}
+
+	if volume < 0 {
+		volume = 0
+	} else if volume > 1 {
+		volume = 1
+	}
+
+	ins.props.SetMust("org.mpris.MediaPlayer2.Player", "Volume", volume)
 }
 
 func (ins *Instance) UpdateMetadata(meta Metadata) {

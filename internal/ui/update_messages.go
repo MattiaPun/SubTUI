@@ -303,6 +303,9 @@ func (m model) handleStatus(msg statusMsg) (tea.Model, tea.Cmd) {
 
 	if m.dbusInstance != nil {
 		m.dbusInstance.UpdatePosition(int64(m.playerStatus.Current * 1_000_000))
+		if m.playerStatus.Volume != previousStatus.Volume {
+			m.dbusInstance.UpdateVolume(m.playerStatus.Volume / 100.0)
+		}
 		if m.playerStatus.Paused {
 			m.dbusInstance.UpdateStatus("Paused")
 		} else {
@@ -608,6 +611,9 @@ func (m model) handlePlayQueueResult(msg playQueueResultMsg) (tea.Model, tea.Cmd
 
 func (m model) handleSetDBUS(msg SetDBusMsg) (tea.Model, tea.Cmd) {
 	m.dbusInstance = msg.Instance
+	if m.dbusInstance != nil {
+		m.dbusInstance.UpdateVolume(player.GetVolume() / 100.0)
+	}
 
 	return m, nil
 }
@@ -649,6 +655,18 @@ func (m model) handleIntegrationSetPosition(msg integration.SetPositionMsg) (tea
 
 	if m.dbusInstance != nil {
 		m.dbusInstance.UpdatePosition(msg.Position)
+	}
+
+	return m, nil
+}
+
+func (m model) handleIntegrationSetVolume(msg integration.SetVolumeMsg) (tea.Model, tea.Cmd) {
+	vol := int(math.Round(msg.Volume * 100))
+	player.SetVolume(vol)
+	m.playerStatus.Volume = player.GetVolume()
+
+	if m.dbusInstance != nil {
+		m.dbusInstance.UpdateVolume(m.playerStatus.Volume / 100.0)
 	}
 
 	return m, nil
