@@ -14,28 +14,22 @@ import (
 	"github.com/atotto/clipboard"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/x/mosaic"
 	"github.com/gen2brain/beeep"
 	zone "github.com/lrstanley/bubblezone"
 )
 
 const doubleClickThreshold = 500 * time.Millisecond
 
+const (
+	// liveSearchDelay is the pause in typing after which a search is sent.
+	liveSearchDelay = 300 * time.Millisecond
+	// liveSearchMinChars avoids querying the server for single letters.
+	liveSearchMinChars = 2
+)
+
 func (m model) handleWindowResize(msg tea.WindowSizeMsg) (tea.Model, tea.Cmd) {
 	m.width = msg.Width
 	m.height = msg.Height
-
-	if m.showMediaPlayer {
-
-		if m.coverArt != nil {
-			resModel, _ := m.handleCoverArt(coverArtMsg{
-				img: m.coverArt,
-			})
-			if updatedModel, ok := resModel.(model); ok {
-				m = updatedModel
-			}
-		}
-	}
 
 	return m, nil
 }
@@ -259,6 +253,43 @@ func isPlaying(status player.PlayerStatus) bool {
 		!status.Paused
 }
 
+// focusAfterSearch moves the focus to the result list for an explicit search.
+// A live search leaves the focus in the search field, otherwise the user could
+// not keep typing while results stream in.
+func (m model) focusAfterSearch() model {
+	if m.focus != focusSearch {
+		m.focus = focusMain
+	}
+
+	return m
+}
+
+// handleLiveSearchTick runs the debounced search for a recent query. Timers of
+// older keystrokes and of queries that were edited in the meantime are dropped.
+func (m model) handleLiveSearchTick(msg liveSearchTickMsg) (tea.Model, tea.Cmd) {
+	if msg.seq != m.liveSearchSeq || msg.query != m.textInput.Value() {
+		return m, nil
+	}
+
+	m.loading = true
+	m.viewMode = viewList
+	m.pageOffset = 0
+	m.pageHasMore = true
+	m.lastSearchQuery = msg.query
+	m = resetSelection(m)
+
+	switch m.filterMode {
+	case filterSongs:
+		m.displayMode = displaySongs
+	case filterAlbums:
+		m.displayMode = displayAlbums
+	case filterArtist:
+		m.displayMode = displayArtist
+	}
+
+	return m, searchCmd(msg.query, m.filterMode, 0)
+}
+
 func (m model) handleStatus(msg statusMsg) (tea.Model, tea.Cmd) {
 	previousStatus := m.playerStatus
 	m.playerStatus = player.PlayerStatus(msg)
@@ -300,10 +331,10 @@ func (m model) handleStatus(msg statusMsg) (tea.Model, tea.Cmd) {
 		}
 
 		// Clear lyrics
+		m.songLyrics = nil
 		m.songLinesOffset = 0
-		if len(m.songLyrics) > 0 {
-			m.songLyrics[0].Lines = []api.LyricLine{}
-		}
+		m.lyricsSongID = ""
+		m.lyricsLoading = false
 
 		cmds = append(cmds, tea.SetWindowTitle("SubTUI"))
 		return m, tea.Batch(cmds...)
@@ -371,8 +402,13 @@ func (m model) handleStatus(msg statusMsg) (tea.Model, tea.Cmd) {
 		}
 
 		// Lyrics Update/reset
-		cmds = append(cmds, getLyricsCmd(currentSong.ID))
-		m.songLinesOffset = 0
+		if m.lyricsSongID != currentSong.ID {
+			m.songLyrics = nil
+			m.songLinesOffset = 0
+			m.lyricsSongID = currentSong.ID
+			m.lyricsLoading = true
+			cmds = append(cmds, getLyricsCmd(currentSong.ID))
+		}
 
 		// Warm the caches for the next track while this one plays.
 		cmds = append(cmds, m.prefetchNextTrackCmd())
@@ -427,7 +463,7 @@ func (m model) handleStatus(msg statusMsg) (tea.Model, tea.Cmd) {
 
 func (m model) handleSongResult(msg songsResultMsg) (tea.Model, tea.Cmd) {
 	m.loading = false
-	m.focus = focusMain
+	m = m.focusAfterSearch()
 
 	songs := applyExclusionFilters(m, msg.songs)
 
@@ -449,7 +485,7 @@ func (m model) handleSongResult(msg songsResultMsg) (tea.Model, tea.Cmd) {
 
 func (m model) handleAlbumResult(msg albumsResultMsg) (tea.Model, tea.Cmd) {
 	m.loading = false
-	m.focus = focusMain
+	m = m.focusAfterSearch()
 	m.pageHasMore = (len(msg.albums) == 150)
 
 	if m.pageOffset > 0 { // Append: paging
@@ -465,7 +501,7 @@ func (m model) handleAlbumResult(msg albumsResultMsg) (tea.Model, tea.Cmd) {
 
 func (m model) handleArtistsResult(msg artistsResultMsg) (tea.Model, tea.Cmd) {
 	m.loading = false
-	m.focus = focusMain
+	m = m.focusAfterSearch()
 	m.pageHasMore = (len(msg.artists) == 150)
 
 	if m.pageOffset > 0 { // Append: paging
@@ -506,10 +542,7 @@ func (m model) handleViewStarredSongs(msg viewStarredSongsMsg) (tea.Model, tea.C
 }
 
 func (m model) handleCoverArt(msg coverArtMsg) (tea.Model, tea.Cmd) {
-	width, height := calculateCoverArtSize(m)
-
 	m.coverArt = msg.img
-	m.coverMosaic = mosaic.New().Width(width).Height(height)
 	return m, nil
 }
 
@@ -550,7 +583,14 @@ func (m model) handleCreateShare(msg createShareMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m model) handleLyrics(msg getLyricsMsg) (tea.Model, tea.Cmd) {
+	// A track change can happen while its lyrics are still being fetched, so
+	// late responses for a previous song must not overwrite the current pane.
+	if msg.id != m.lyricsSongID {
+		return m, nil
+	}
+
 	m.songLyrics = msg.result
+	m.lyricsLoading = false
 	return m, nil
 }
 

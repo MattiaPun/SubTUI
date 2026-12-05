@@ -319,10 +319,12 @@ func getLyricsCmd(ID string) tea.Cmd {
 
 		result, err := getLyricsCache().Get(ID)
 		if err != nil {
-			return errMsg{err}
+			// Report the failed request as an empty result so the lyrics pane
+			// stops waiting for it instead of showing the loading state forever.
+			return getLyricsMsg{id: ID}
 		}
 
-		return getLyricsMsg{result}
+		return getLyricsMsg{id: ID, result: result}
 	}
 }
 
@@ -330,10 +332,12 @@ func getLyricsCmd(ID string) tea.Cmd {
 func fetchLyrics(ID string) tea.Msg {
 	result, err := api.SubsonicGetLyrics(ID)
 	if err != nil {
-		return errMsg{err}
+		// Report the failed request as an empty result so the lyrics pane
+		// stops waiting for it instead of showing the loading state forever.
+		return getLyricsMsg{id: ID}
 	}
 
-	return getLyricsMsg{result}
+	return getLyricsMsg{id: ID, result: result}
 }
 
 // prefetchLyricsCmd fetches lyrics ahead of time for the track that is queued

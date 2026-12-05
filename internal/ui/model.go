@@ -8,7 +8,6 @@ import (
 	"github.com/MattiaPun/SubTUI/v2/internal/integration"
 	"github.com/MattiaPun/SubTUI/v2/internal/player"
 	"github.com/charmbracelet/bubbles/textinput"
-	"github.com/charmbracelet/x/mosaic"
 )
 
 var albumTypes = []string{"All", "Random", "Favorites", "Recently Added", "Recently Played", "Most Played"}
@@ -46,8 +45,7 @@ type model struct {
 	displayModePrev int
 
 	// Cover Art
-	coverArt    image.Image
-	coverMosaic mosaic.Mosaic
+	coverArt image.Image
 
 	// App State
 	err                error
@@ -91,6 +89,10 @@ type model struct {
 	pageOffset      int
 	pageHasMore     bool
 
+	// Live search: typing schedules a debounced search, the sequence number
+	// discards timers that belong to an older query.
+	liveSearchSeq int
+
 	// Song sort mode (in a playlist)
 	songSortBy  int
 	songSortAsc bool
@@ -107,6 +109,8 @@ type model struct {
 	// Lyrics
 	songLyrics      []api.StructuredLyrics
 	songLinesOffset int
+	lyricsSongID    string
+	lyricsLoading   bool
 }
 
 type HelpModel struct {
@@ -155,6 +159,12 @@ type playQueueResultMsg struct {
 	result *api.PlayQueue
 }
 
+// liveSearchTickMsg fires after the typing pause that ends a live search.
+type liveSearchTickMsg struct {
+	query string
+	seq   int
+}
+
 type viewStarredSongsMsg *api.SearchResult3
 
 type coverArtMsg struct {
@@ -166,6 +176,7 @@ type createShareMsg struct {
 }
 
 type getLyricsMsg struct {
+	id     string
 	result []api.StructuredLyrics
 }
 
