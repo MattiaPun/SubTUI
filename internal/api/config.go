@@ -179,6 +179,7 @@ type MediaKeybinds struct {
 	VolumeUp          []string `toml:"volume_up"`
 	VolumeDown        []string `toml:"volume_down"`
 	ToggleMediaPlayer []string `toml:"toggle_media_player"`
+	StartRadio        []string `toml:"start_radio"`
 }
 
 type QueueKeybinds struct {
@@ -199,7 +200,6 @@ type FavoriteKeybinds struct {
 type OtherKeybinds struct {
 	ToggleNotifications []string `toml:"toggle_notifications"`
 	CreateShareLink     []string `toml:"create_share_link"`
-	StartRadio          []string `toml:"start_radio"`
 }
 
 func createDefaultConfig(path string, content []byte, label string, permissions os.FileMode) error {

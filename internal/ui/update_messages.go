@@ -512,9 +512,25 @@ func (m model) handleCreateShare(msg createShareMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m model) handleRadio(msg radioResultMsg) (tea.Model, tea.Cmd) {
-	m.queue = msg
-	m.queueIndex = 0
 	m.loading = false
+
+	songs := applyExclusionFilters(m, msg)
+	var filteredSongs []api.Song
+	for _, song := range songs {
+		if !song.Filtered {
+			filteredSongs = append(filteredSongs, song)
+		}
+	}
+
+	if len(filteredSongs) == 0 {
+		return m, nil
+	}
+
+	m.queue = filteredSongs
+	m.queueIndex = 0
+	if m.viewMode == viewQueue && m.cursorMain >= len(m.queue) {
+		m.cursorMain = 0
+	}
 	return m, m.playQueueIndex(0, false)
 }
 
