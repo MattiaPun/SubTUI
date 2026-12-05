@@ -197,6 +197,7 @@ type MediaKeybinds struct {
 	VolumeUp          []string `toml:"volume_up"`
 	VolumeDown        []string `toml:"volume_down"`
 	ToggleMediaPlayer []string `toml:"toggle_media_player"`
+	StartRadio        []string `toml:"start_radio"`
 }
 
 type QueueKeybinds struct {

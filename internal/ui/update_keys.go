@@ -227,6 +227,10 @@ func (m model) handlesKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return mediaToggleMediaPlayer(m), nil
 	}
 
+	if keyMatches(key, api.AppConfig.Keybinds.Media.StartRadio) {
+		return startRadio(m)
+	}
+
 	// QUEUE KEYBINDS
 	if keyMatches(key, api.AppConfig.Keybinds.Queue.ToggleQueueView) {
 		return toggleQueue(m), nil
@@ -1503,6 +1507,49 @@ func mediaCreateShare(m model) tea.Cmd {
 	}
 
 	return nil
+}
+
+func startRadio(m model) (tea.Model, tea.Cmd) {
+	var seedID string
+	var prepend []api.Song
+
+	seedSong := func(song api.Song) {
+		seedID = song.ID
+		prepend = []api.Song{song}
+	}
+
+	switch m.focus {
+	case focusMain:
+		if m.viewMode == viewQueue && m.cursorMain >= 0 && m.cursorMain < len(m.queue) && m.queue[m.cursorMain].ID != "" {
+			seedSong(m.queue[m.cursorMain])
+			break
+		}
+		switch m.displayMode {
+		case displaySongs:
+			if m.viewMode == viewList && m.cursorMain >= 0 && m.cursorMain < len(m.songs) && m.songs[m.cursorMain].ID != "" {
+				seedSong(m.songs[m.cursorMain])
+			}
+		case displayAlbums:
+			if m.cursorMain >= 0 && m.cursorMain < len(m.albums) && m.albums[m.cursorMain].ID != "" {
+				seedID = m.albums[m.cursorMain].ID
+			}
+		case displayArtist:
+			if m.cursorMain >= 0 && m.cursorMain < len(m.artists) && m.artists[m.cursorMain].ID != "" {
+				seedID = m.artists[m.cursorMain].ID
+			}
+		}
+	case focusSong:
+		if m.queueIndex >= 0 && m.queueIndex < len(m.queue) && m.queue[m.queueIndex].ID != "" {
+			seedSong(m.queue[m.queueIndex])
+		}
+	}
+
+	if seedID == "" {
+		return m, nil
+	}
+
+	m.loading = true
+	return m, startRadioCmd(seedID, prepend)
 }
 
 func toggleNotifications(m model) model {

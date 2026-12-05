@@ -116,6 +116,7 @@ max_rating = 0 # Exclude songs with a rating less than or equal to this number (
   volume_up           = ['v']
   volume_down         = ['V']
   toggle_media_player = ['m', 'M']
+  start_radio         = ['r']
 
   [keybinds.queue]
   toggle_queue_view = ['Q']
