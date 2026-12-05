@@ -65,9 +65,10 @@ func stopMpvProcess() {
 
 	_ = mpvCmd.Process.Signal(syscall.SIGTERM)
 
-	done := make(chan error, 1)
+	done := make(chan struct{})
 	go func() {
-		done <- mpvCmd.Wait()
+		_ = mpvCmd.Wait()
+		close(done)
 	}()
 
 	select {
