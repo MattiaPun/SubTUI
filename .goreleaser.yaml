@@ -35,7 +35,8 @@ changelog:
       - '^test:'
 
 brews:
-  - repository:
+  - name: subtui
+    repository:
       owner: MattiaPun
       name: homebrew-subtui
     directory: Formula
