@@ -6,7 +6,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-func InitialModel() model {
+func InitialModel(readOnly bool) model {
 	ti := textinput.New()
 	ti.Placeholder = "Search songs..."
 	ti.Focus()
@@ -42,8 +42,9 @@ func InitialModel() model {
 		showHelp:           false,
 		showPlaylists:      false,
 		helpModel:          NewHelpModel(),
-		discordRPC:         api.AppConfig.App.DiscordRPC,
-		notify:             api.AppConfig.App.Notifications,
+		discordRPC:         !readOnly && api.AppConfig.App.DiscordRPC,
+		notify:             !readOnly && api.AppConfig.App.Notifications,
+		readOnly:           readOnly,
 	}
 }
 

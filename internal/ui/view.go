@@ -21,7 +21,7 @@ func (m model) View() string {
 		return viewToSmallContent(m)
 	}
 
-	if m.showMediaPlayer {
+	if !m.readOnly && m.showMediaPlayer {
 		content := mediaPlayerContent(m)
 
 		if m.showHelp {
@@ -86,8 +86,13 @@ func (m model) BaseView() string {
 	// SIZING
 	headerHeight := 1
 	footerHeight := 6
+	sectionCount := 3
+	if m.readOnly {
+		footerHeight = 0
+		sectionCount = 2
+	}
 
-	mainHeight := m.height - headerHeight - footerHeight - (3 * 2) // 3 sections with each 2 borders (top and bottom)
+	mainHeight := m.height - headerHeight - footerHeight - (sectionCount * 2) // sections with 2 borders each (top and bottom)
 	if mainHeight < 0 {
 		mainHeight = 0
 	}
@@ -141,6 +146,13 @@ func (m model) BaseView() string {
 
 	// Join sidebar and main view
 	centerView := lipgloss.JoinHorizontal(lipgloss.Top, leftPane, rightPane)
+
+	if m.readOnly {
+		return lipgloss.JoinVertical(lipgloss.Left,
+			topView,
+			centerView,
+		)
+	}
 
 	// FOOTER
 	footerView := m.buildFooterBorder().
@@ -238,6 +250,9 @@ func searchbarContent(m model) string {
 	}
 
 	rightContent := fmt.Sprintf("%s %s %s", zone.Mark("filter_prev", "<"), filterMode, zone.Mark("filter_next", ">"))
+	if m.readOnly {
+		rightContent = highlightStyle.Render("[Read-Only]") + "  " + rightContent
+	}
 
 	innerWidth := m.width - 5
 	gapWidth := innerWidth - lipgloss.Width(leftContent) - lipgloss.Width(rightContent)

@@ -55,6 +55,7 @@ type model struct {
 	loginErr           string
 	discordRPC         bool
 	notify             bool
+	readOnly           bool
 
 	// Integrations
 	dbusInstance    *integration.Instance

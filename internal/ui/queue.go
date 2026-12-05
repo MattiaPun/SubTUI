@@ -16,7 +16,7 @@ func formatDuration(seconds int) string {
 }
 
 func (m *model) playQueueIndex(index int, startPaused bool) tea.Cmd {
-	if index < 0 || index >= len(m.queue) {
+	if m.readOnly || index < 0 || index >= len(m.queue) {
 		return nil
 	}
 
@@ -98,6 +98,9 @@ func (m *model) playPrev() tea.Cmd {
 }
 
 func (m *model) setQueue(startIndex int) tea.Cmd {
+	if m.readOnly {
+		return nil
+	}
 	var newQueue []api.Song
 	newStartIndex := 0
 
@@ -118,6 +121,9 @@ func (m *model) setQueue(startIndex int) tea.Cmd {
 }
 
 func (m *model) savePlayQueue() tea.Cmd {
+	if m.readOnly {
+		return nil
+	}
 	ids := []string{}
 	currentID := ""
 
@@ -190,6 +196,9 @@ func getSelectedSongs(m model) []api.Song {
 }
 
 func (m model) syncNextSong() {
+	if m.readOnly {
+		return
+	}
 	if len(m.queue) == 0 {
 		go player.UpdateNextSong("")
 		return

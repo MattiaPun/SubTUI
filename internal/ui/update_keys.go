@@ -337,10 +337,16 @@ func focusSearchBar(m model) model {
 
 func cycleFocus(m model, forward bool) model {
 	// Cycles Focus: Search -> Sidebar -> Main -> Song -> Search
+	// (or Search -> Sidebar -> Main -> Search in read-only mode, where there is no footer).
+	numPanes := 4
+	if m.readOnly {
+		numPanes = 3
+	}
+
 	if forward {
-		m.focus = (m.focus + 1) % 4
+		m.focus = (m.focus + 1) % numPanes
 	} else {
-		m.focus = (((m.focus-1)%4 + 4) % 4)
+		m.focus = (((m.focus-1)%numPanes + numPanes) % numPanes)
 	}
 
 	if m.focus == focusSearch {
@@ -521,6 +527,9 @@ func toggleSelection(m model) (tea.Model, tea.Cmd) {
 }
 
 func playShuffled(m model) (tea.Model, tea.Cmd) {
+	if m.readOnly {
+		return m, nil
+	}
 	switch m.focus {
 	case focusMain:
 		if m.displayMode == displayAlbums && m.cursorMain < len(m.albums) && (m.albums[m.cursorMain]).ID != "" {
@@ -882,6 +891,9 @@ func cycleFilter(m model, forward bool) model {
 }
 
 func toggleQueue(m model) model {
+	if m.readOnly {
+		return m
+	}
 	if m.focus != focusSearch {
 		switch m.viewMode {
 		case viewList:
@@ -909,6 +921,9 @@ func toggleQueue(m model) model {
 }
 
 func mediaTogglePlay(m model, msg tea.Msg) model {
+	if m.readOnly {
+		return m
+	}
 	_, isMpris := msg.(integration.PlayPauseMsg)
 	if m.focus != focusSearch || isMpris {
 		player.TogglePause()
@@ -920,6 +935,9 @@ func mediaTogglePlay(m model, msg tea.Msg) model {
 func mediaSongSkip(m model, msg tea.Msg) (tea.Model, tea.Cmd) {
 	_, isMpris := msg.(integration.NextSongMsg)
 	if m.focus != focusSearch || isMpris {
+		if m.readOnly {
+			return m, nil
+		}
 		return m, tea.Batch(
 			m.playNext(),
 		)
@@ -931,6 +949,9 @@ func mediaSongSkip(m model, msg tea.Msg) (tea.Model, tea.Cmd) {
 func mediaSongPrev(m model, msg tea.Msg) (tea.Model, tea.Cmd) {
 	_, isMpris := msg.(integration.PreviousSongMsg)
 	if m.focus != focusSearch || isMpris {
+		if m.readOnly {
+			return m, nil
+		}
 		return m, m.playPrev()
 	} else {
 		return typeInput(m, msg)
@@ -938,6 +959,9 @@ func mediaSongPrev(m model, msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func mediaVolumeUp(m model, _ tea.Msg) (tea.Model, tea.Cmd) {
+	if m.readOnly {
+		return m, nil
+	}
 	player.VolumeUp()
 	m.playerStatus.Volume = player.GetVolume()
 	if m.dbusInstance != nil {
@@ -947,6 +971,9 @@ func mediaVolumeUp(m model, _ tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func mediaVolumeDown(m model, _ tea.Msg) (tea.Model, tea.Cmd) {
+	if m.readOnly {
+		return m, nil
+	}
 	player.VolumeDown()
 	m.playerStatus.Volume = player.GetVolume()
 	if m.dbusInstance != nil {
@@ -956,6 +983,9 @@ func mediaVolumeDown(m model, _ tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func mediaQueueNext(m model) (model, tea.Cmd) {
+	if m.readOnly {
+		return m, nil
+	}
 	var cmd tea.Cmd
 
 	// Continue when main focus
@@ -995,6 +1025,9 @@ func mediaQueueNext(m model) (model, tea.Cmd) {
 }
 
 func mediaQueueLast(m model) (model, tea.Cmd) {
+	if m.readOnly {
+		return m, nil
+	}
 	var cmd tea.Cmd
 
 	// Continue when main focus
@@ -1029,7 +1062,7 @@ func mediaQueueLast(m model) (model, tea.Cmd) {
 }
 
 func mediaDeleteSongFromQueue(m model) model {
-	if m.focus != focusMain || m.viewMode != viewQueue || len(m.queue) == 0 {
+	if m.readOnly || m.focus != focusMain || m.viewMode != viewQueue || len(m.queue) == 0 {
 		return m
 	}
 
@@ -1090,6 +1123,9 @@ func mediaDeleteSongFromQueue(m model) model {
 }
 
 func mediaClearQueue(m model) model {
+	if m.readOnly {
+		return m
+	}
 	if m.focus == focusMain {
 		m.queue = nil
 		m.queueIndex = 0
@@ -1106,7 +1142,7 @@ func mediaClearQueue(m model) model {
 }
 
 func mediaSongUpQueue(m model) model {
-	if m.focus != focusMain || m.viewMode != viewQueue {
+	if m.readOnly || m.focus != focusMain || m.viewMode != viewQueue {
 		return m
 	}
 
@@ -1160,7 +1196,7 @@ func mediaSongUpQueue(m model) model {
 }
 
 func mediaSongDownQueue(m model) model {
-	if m.focus != focusMain || m.viewMode != viewQueue {
+	if m.readOnly || m.focus != focusMain || m.viewMode != viewQueue {
 		return m
 	}
 
@@ -1214,6 +1250,9 @@ func mediaSongDownQueue(m model) model {
 }
 
 func mediaRestartSong(m model) model {
+	if m.readOnly {
+		return m
+	}
 	if m.focus != focusSearch {
 		player.RestartSong()
 	}
@@ -1222,6 +1261,9 @@ func mediaRestartSong(m model) model {
 }
 
 func mediaSeekForward(m model) model {
+	if m.readOnly {
+		return m
+	}
 	if m.focus != focusSearch {
 		player.Forward10Seconds()
 	}
@@ -1230,6 +1272,9 @@ func mediaSeekForward(m model) model {
 }
 
 func mediaToggleMediaPlayer(m model) model {
+	if m.readOnly {
+		return m
+	}
 	if m.focus != focusSearch {
 		m.showMediaPlayer = !m.showMediaPlayer
 	}
@@ -1238,6 +1283,9 @@ func mediaToggleMediaPlayer(m model) model {
 }
 
 func mediaSeekRewind(m model) model {
+	if m.readOnly {
+		return m
+	}
 	if m.focus != focusSearch {
 		player.Back10Seconds()
 	}
@@ -1246,6 +1294,9 @@ func mediaSeekRewind(m model) model {
 }
 
 func mediaShuffle(m model) model {
+	if m.readOnly {
+		return m
+	}
 	if m.focus != focusSearch {
 		if len(m.queue) < 2 {
 			return m
@@ -1285,6 +1336,9 @@ func mediaShuffle(m model) model {
 }
 
 func mediaToggleLoop(m model) model {
+	if m.readOnly {
+		return m
+	}
 	if m.focus != focusSearch {
 		m.loopMode = (m.loopMode + 1) % 3
 	}

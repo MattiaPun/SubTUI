@@ -76,23 +76,34 @@ func main() {
 	ui.InitStyles()
 	beeep.AppName = "SubTUI"
 
+	// Single-instance lock: secondary instances run in read-only mode without
+	// touching mpv, MPRIS, or Discord RPC.
+	releaseLock, isPrimary := player.AcquireInstanceLock()
+	defer releaseLock()
+	readOnly := !isPrimary
+	if *debug && readOnly {
+		log.Printf("Another SubTUI instance is active; starting in read-only mode")
+	}
+
 	// Quiet MPV when TUI is killed
 	defer player.ShutdownPlayer()
 
 	// Init TUI
-	p := tea.NewProgram(ui.InitialModel(), tea.WithAltScreen())
+	p := tea.NewProgram(ui.InitialModel(readOnly), tea.WithAltScreen())
 
-	// Start background services
-	instance := integration.Init(p)
-	if instance != nil {
-		defer instance.Close()
-		go p.Send(ui.SetDBusMsg{Instance: instance})
-	}
+	// Start background services (primary instance only)
+	if !readOnly {
+		instance := integration.Init(p)
+		if instance != nil {
+			defer instance.Close()
+			go p.Send(ui.SetDBusMsg{Instance: instance})
+		}
 
-	discordIns := integration.InitDiscord()
-	if discordIns != nil {
-		defer discordIns.Close()
-		go p.Send(ui.SetDiscordMsg{Instance: discordIns})
+		discordIns := integration.InitDiscord()
+		if discordIns != nil {
+			defer discordIns.Close()
+			go p.Send(ui.SetDiscordMsg{Instance: discordIns})
+		}
 	}
 
 	// Start TUI

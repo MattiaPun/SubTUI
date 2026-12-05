@@ -44,7 +44,12 @@ func (m model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	if footerHeight < 5 {
 		footerHeight = 5
 	}
-	mainHeight := m.height - headerHeight - footerHeight - (3 * 2) // borders
+	sectionCount := 3
+	if m.readOnly {
+		footerHeight = 0
+		sectionCount = 2
+	}
+	mainHeight := m.height - headerHeight - footerHeight - (sectionCount * 2) // borders
 	sidebarWidth := int(float64(m.width) * 0.25)
 
 	listStartY := headerHeight + 2
@@ -61,7 +66,7 @@ func (m model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		}
 
 		return m, nil
-	} else if msg.Y > listStartY+mainHeight { // Footer
+	} else if !m.readOnly && msg.Y > listStartY+mainHeight { // Footer
 		m.focus = focusSong
 		m.textInput.Blur()
 
@@ -214,6 +219,17 @@ func (m model) handleLoginResult(msg loginResultMsg) (tea.Model, tea.Cmd) {
 	}
 
 	// Login Success
+	m.viewMode = viewList
+	m.focus = focusSearch
+	m.loginErr = ""
+
+	if m.readOnly {
+		return m, tea.Batch(
+			getPlaylists(),
+			getStarredCmd(),
+		)
+	}
+
 	if err := player.InitPlayer(); err != nil {
 		m.loginErr = fmt.Sprintf("Audio Engine Error: %v", err)
 		return m, nil
@@ -223,10 +239,6 @@ func (m model) handleLoginResult(msg loginResultMsg) (tea.Model, tea.Cmd) {
 	if api.AppConfig.App.Volume != -1 {
 		player.SetVolume(api.AppConfig.App.Volume)
 	}
-
-	m.viewMode = viewList
-	m.focus = focusSearch
-	m.loginErr = ""
 
 	return m, tea.Batch(
 		syncPlayerCmd(),

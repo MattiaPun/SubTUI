@@ -38,6 +38,32 @@ const (
 	mpvDialProbeTimeout = 200 * time.Millisecond
 )
 
+// AcquireInstanceLock attempts to acquire an exclusive per-user lockfile so only
+// one SubTUI instance owns mpv and media integrations. If another instance already
+// holds the lock, it returns a no-op release function and isPrimary=false.
+func AcquireInstanceLock() (release func(), isPrimary bool) {
+	lockPath := filepath.Join(os.TempDir(), fmt.Sprintf("subtui_%d.lock", os.Getuid()))
+	return acquireInstanceLock(lockPath)
+}
+
+func acquireInstanceLock(lockPath string) (release func(), isPrimary bool) {
+	f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		// Fail open so permission issues on TempDir don't block playback.
+		return func() {}, true
+	}
+
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		_ = f.Close()
+		return func() {}, false
+	}
+
+	return func() {
+		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+		_ = f.Close()
+	}, true
+}
+
 func waitForMpvSocket(socketPath string, timeout time.Duration) error {
 	deadline := time.Now().Add(timeout)
 	var lastErr error
