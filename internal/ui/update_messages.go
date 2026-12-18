@@ -310,6 +310,28 @@ func (m model) handleStatus(msg statusMsg) (tea.Model, tea.Cmd) {
 	nowPlaying := isPlaying(m.playerStatus)
 	songChanged := previousStatus.Path != m.playerStatus.Path
 
+	// Bitrate is sampled from the decoder, so it has to be collected per track.
+	if songChanged {
+		m.bitrateStats.Reset()
+		m.audioInfo = player.AudioInfo{}
+	}
+
+	// Only decoding advances the stream, so new samples are taken while the
+	// position moves. A paused player keeps reporting the frame it stopped on,
+	// and at the end of a track that value can be far off.
+	playing := !m.playerStatus.Paused && m.playerStatus.Current > previousStatus.Current
+	if playing {
+		m.bitrateStats.Observe(m.playerStatus.Bitrate)
+	}
+
+	// Codec, sample rate and channel count are stable for a track, but mpv only
+	// knows them after decoding the first frames. Follow them while playback
+	// moves and fill them in once otherwise, so the row never changes while
+	// paused, whatever mpv reports.
+	if info := m.playerStatus.AudioInfo(); info != (player.AudioInfo{}) && (playing || m.audioInfo == (player.AudioInfo{})) {
+		m.audioInfo = info
+	}
+
 	var cmds []tea.Cmd
 	cmds = append(cmds, syncPlayerCmd())
 
@@ -350,6 +372,8 @@ func (m model) handleStatus(msg statusMsg) (tea.Model, tea.Cmd) {
 		m.songLinesOffset = 0
 		m.lyricsSongID = ""
 		m.lyricsLoading = false
+		m.bitrateStats.Reset()
+		m.audioInfo = player.AudioInfo{}
 
 		cmds = append(cmds, tea.SetWindowTitle("SubTUI"))
 		return m, tea.Batch(cmds...)

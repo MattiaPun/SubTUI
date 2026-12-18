@@ -112,6 +112,11 @@ type model struct {
 	songLinesOffset int
 	lyricsSongID    string
 	lyricsLoading   bool
+
+	// Audio stream of the current track. The details and the bitrate are
+	// frozen while playback is paused, so the row never changes on its own.
+	audioInfo    player.AudioInfo
+	bitrateStats player.BitrateTracker
 }
 
 type HelpModel struct {
