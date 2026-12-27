@@ -21,6 +21,24 @@ func (m model) View() string {
 		return viewToSmallContent(m)
 	}
 
+	if m.showDevices {
+		background := m.BaseView()
+		if m.showMediaPlayer {
+			background = mediaPlayerContent(m)
+		}
+
+		fg := ContentModel{Content: popupStyle.Render(
+			lipgloss.JoinVertical(lipgloss.Center,
+				lipgloss.NewStyle().Bold(true).Render("Listen Here"),
+				"",
+				devicesContent(m),
+			),
+		)}
+		bg := BackgroundWrapper{RenderedView: background}
+
+		return overlay.New(fg, bg, overlay.Center, overlay.Center, 0, 0).View()
+	}
+
 	if !m.readOnly && m.showMediaPlayer {
 		content := mediaPlayerContent(m)
 
@@ -689,6 +707,10 @@ func footerInformation(m model, width int) string {
 		notifcationStatus = "[Silent]"
 	}
 
+	if notice := m.handoffNotice(); notice != "" {
+		notifcationStatus = "[" + truncate(notice, width/2) + "]" + notifcationStatus
+	}
+
 	topRowGap := width - runewidth.StringWidth(songTitle) - runewidth.StringWidth(notifcationStatus)
 	if topRowGap < 0 {
 		topRowGap = 0
@@ -1182,14 +1204,22 @@ func mediaPlayerProgressBarContent(m model, width int) string {
 		"  ",
 	)
 
-	return borderStyle.
+	border := borderStyle
+	if notice := m.handoffNotice(); notice != "" {
+		b := lipgloss.RoundedBorder()
+		label := " " + truncate(notice, width/2) + " "
+		b.Top = "──" + label + strings.Repeat("─", max(width-lipgloss.Width(label)-2, 0))
+		border = border.Border(b)
+	}
+
+	return border.
 		Width(width).
 		Height(1).
 		Render(bar)
 }
 
 // Generete the help overlay
-func helpViewContent() string {
+func helpViewContent(handoff bool) string {
 	keyStyle := specialStyle.Bold(true)
 	descStyle := subtleStyle
 	titleStyle := highlightStyle.Bold(true).MarginBottom(1)
@@ -1255,7 +1285,7 @@ func helpViewContent() string {
 		line(keys(api.AppConfig.Keybinds.Library.Rate5), "Rate 5"),
 	)
 
-	mediaKeybinds := section("MEDIA",
+	mediaLines := []string{
 		line(keys(api.AppConfig.Keybinds.Media.PlayPause), "Play/Pause"),
 		line(keys(api.AppConfig.Keybinds.Media.Next), "Next song"),
 		line(keys(api.AppConfig.Keybinds.Media.Prev), "Prev song"),
@@ -1268,7 +1298,11 @@ func helpViewContent() string {
 		line(keys(api.AppConfig.Keybinds.Media.VolumeDown), "Volume down"),
 		line(keys(api.AppConfig.Keybinds.Media.ToggleMediaPlayer), "Media Player"),
 		line(keys(api.AppConfig.Keybinds.Media.StartRadio), "Start radio"),
-	)
+	}
+	if handoff {
+		mediaLines = append(mediaLines, line(keys(api.AppConfig.Keybinds.Media.ListenHere), "Listen here"))
+	}
+	mediaKeybinds := section("MEDIA", mediaLines...)
 
 	queueKeybinds := section("QUEUE",
 		line(keys(api.AppConfig.Keybinds.Queue.ToggleQueueView), "Toggle queue view"),

@@ -21,6 +21,23 @@ func (m *model) playQueueIndex(index int, startPaused bool) tea.Cmd {
 	}
 
 	m.queueIndex = index
+
+	// Only the restored queue starts paused, and that is not sent until the
+	// user presses play.
+	if m.handoff != nil && !startPaused {
+		m.saveHandoffQueue(0)
+	}
+
+	return tea.Batch(
+		m.loadQueueIndex(index, startPaused, 0, false),
+		m.savePlayQueue(),
+	)
+}
+
+// loadQueueIndex loads a song without saving the queue. With resume, it starts
+// to play once it is loaded.
+func (m *model) loadQueueIndex(index int, startPaused bool, startAt float64, resume bool) tea.Cmd {
+	m.queueIndex = index
 	song := m.queue[m.queueIndex]
 
 	// Drop the previous track's lyrics as soon as the switch starts, and
@@ -34,9 +51,18 @@ func (m *model) playQueueIndex(index int, startPaused bool) tea.Cmd {
 		lyricsCmd = getLyricsCmd(song.ID)
 	}
 
+	m.loadSeq++
+	m.loadedScrobble = false
+	loaded := handoffLoadedMsg{seq: m.loadSeq, gen: m.gen, resume: resume}
+	withHandoff := m.handoff != nil
+
 	playCmd := func() tea.Msg {
-		err := player.PlaySong(song.ID, startPaused)
+		path, err := player.PlaySong(song.ID, startPaused, startAt)
 		if err != nil {
+			if withHandoff {
+				loaded.err = err
+				return loaded
+			}
 			return errMsg{err}
 		}
 
@@ -53,14 +79,16 @@ func (m *model) playQueueIndex(index int, startPaused bool) tea.Cmd {
 			_ = player.EnqueueSong(m.queue[nextIndex].ID)
 		}
 
+		if withHandoff {
+			player.WaitForPath(path)
+			loaded.path = path
+			return loaded
+		}
+
 		return nil
 	}
 
-	return tea.Batch(
-		playCmd,
-		m.savePlayQueue(),
-		lyricsCmd,
-	)
+	return tea.Batch(playCmd, lyricsCmd)
 }
 
 func (m *model) playNext() tea.Cmd {
@@ -117,11 +145,11 @@ func (m *model) setQueue(startIndex int) tea.Cmd {
 	}
 
 	m.queue = newQueue
-	return m.playQueueIndex(newStartIndex, false)
+	return m.playNewQueue(newStartIndex)
 }
 
 func (m *model) savePlayQueue() tea.Cmd {
-	if m.readOnly {
+	if m.readOnly || m.handoff != nil {
 		return nil
 	}
 	ids := []string{}

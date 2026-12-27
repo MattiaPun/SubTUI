@@ -8,7 +8,7 @@ func NewHelpModel() HelpModel { return HelpModel{} }
 
 func (m HelpModel) Init() tea.Cmd                           { return nil }
 func (m HelpModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) { return m, nil }
-func (m HelpModel) View() string                            { return helpViewContent() }
+func (m HelpModel) View() string                            { return helpViewContent(m.Handoff) }
 
 func (m ContentModel) Init() tea.Cmd                           { return nil }
 func (m ContentModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) { return m, nil }

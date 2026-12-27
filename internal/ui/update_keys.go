@@ -24,6 +24,10 @@ func (m model) handlesKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return login(m, msg)
 	}
 
+	if m.showDevices {
+		return devicesMenu(key, m)
+	}
+
 	if m.showMediaPlayer {
 		return playerMenu(m, msg)
 	}
@@ -229,6 +233,10 @@ func (m model) handlesKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	if keyMatches(key, api.AppConfig.Keybinds.Media.StartRadio) {
 		return startRadio(m)
+	}
+
+	if keyMatches(key, api.AppConfig.Keybinds.Media.ListenHere) {
+		return openDevices(m)
 	}
 
 	// QUEUE KEYBINDS
@@ -929,7 +937,7 @@ func mediaTogglePlay(m model, msg tea.Msg) model {
 		return m
 	}
 	_, isMpris := msg.(integration.PlayPauseMsg)
-	if m.focus != focusSearch || isMpris {
+	if (m.focus != focusSearch || isMpris) && !m.resumeUnregistered() {
 		player.TogglePause()
 	}
 
@@ -1011,11 +1019,12 @@ func mediaQueueNext(m model) (model, tea.Cmd) {
 		m.queue = selectedSongs
 		m.queueIndex = 0
 
-		cmd = m.playQueueIndex(0, false)
+		cmd = m.playNewQueue(0)
 	} else { // Add to current queue
 		insertAt := m.queueIndex + 1
 		tail := append([]api.Song{}, m.queue[insertAt:]...)
 		m.queue = append(m.queue[:insertAt], append(selectedSongs, tail...)...)
+		m.saveQueueEdit()
 	}
 
 	if m.viewMode == viewQueue && m.cursorMain > m.queueIndex {
@@ -1056,7 +1065,9 @@ func mediaQueueLast(m model) (model, tea.Cmd) {
 
 	if wasEmpty {
 		m.queueIndex = 0
-		cmd = m.playQueueIndex(0, false)
+		cmd = m.playNewQueue(0)
+	} else {
+		m.saveQueueEdit()
 	}
 
 	// Sync MPV's Queue
@@ -1107,6 +1118,7 @@ func mediaDeleteSongFromQueue(m model) model {
 	// Set new queue
 	m.queue = newQueue
 	m.queueIndex = newQueueIndex
+	m.saveQueueEdit()
 
 	// Update cursor if out of bounds
 	if m.cursorMain >= len(m.queue) {
@@ -1133,6 +1145,7 @@ func mediaClearQueue(m model) model {
 	if m.focus == focusMain {
 		m.queue = nil
 		m.queueIndex = 0
+		m.saveQueueEdit()
 	}
 
 	if m.playerStatus.Paused {
@@ -1174,6 +1187,7 @@ func mediaSongUpQueue(m model) model {
 		} else if m.queueIndex >= minIndex && m.queueIndex <= maxIndex {
 			m.queueIndex--
 		}
+		m.saveQueueEdit()
 
 		if m.showSelection {
 			newMap := make(map[int]bool)
@@ -1228,6 +1242,7 @@ func mediaSongDownQueue(m model) model {
 		} else if m.queueIndex >= minIndex && m.queueIndex <= maxIndex {
 			m.queueIndex++
 		}
+		m.saveQueueEdit()
 
 		if m.showSelection {
 			newMap := make(map[int]bool)
@@ -1331,6 +1346,7 @@ func mediaShuffle(m model) model {
 		} else {
 			m.queueIndex = 0
 		}
+		m.saveQueueEdit()
 	}
 
 	// Sync MPV's Queue
@@ -1801,6 +1817,10 @@ func playerMenu(m model, msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	if keyMatches(key, api.AppConfig.Keybinds.Media.Forward) {
 		return mediaSeekForward(m), nil
+	}
+
+	if keyMatches(key, api.AppConfig.Keybinds.Media.ListenHere) {
+		return openDevices(m)
 	}
 
 	// OTHER KEYBINDS

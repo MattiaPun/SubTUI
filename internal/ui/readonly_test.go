@@ -9,8 +9,9 @@ import (
 )
 
 func TestReadOnlyModeGuardsAndUI(t *testing.T) {
+	// Not closed: NewGlobal does not replace a closed manager, and View blocks
+	// on one when the test is repeated.
 	zone.NewGlobal()
-	defer zone.Close()
 
 	m := InitialModel(true)
 	m.width = 100

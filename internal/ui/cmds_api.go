@@ -22,8 +22,10 @@ func attemptLoginCmd() tea.Cmd {
 			return loginResultMsg{err: err}
 		}
 
-		err := api.SubsonicLoginCheck()
-		return loginResultMsg{err: err}
+		if err := api.SubsonicLoginCheck(); err != nil {
+			return loginResultMsg{err: err}
+		}
+		return loginResultMsg{handoff: api.HandoffSupported()}
 	}
 }
 

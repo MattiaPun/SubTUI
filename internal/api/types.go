@@ -47,6 +47,14 @@ type SubsonicResponse struct {
 		SimilarSongs struct {
 			Songs []Song `json:"song"`
 		} `json:"similarSongs2"`
+		Song       *Song `json:"song"`
+		Extensions []struct {
+			Name     string `json:"name"`
+			Versions []int  `json:"versions"`
+		} `json:"openSubsonicExtensions"`
+		PlaybackSession  *PlaybackSession  `json:"playbackSession"`
+		PlaybackSessions PlaybackSnapshot  `json:"playbackSessions"`
+		PlaybackConflict *PlaybackConflict `json:"playbackConflict"`
 	} `json:"subsonic-response"`
 }
 

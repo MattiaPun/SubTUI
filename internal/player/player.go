@@ -159,21 +159,53 @@ func ShutdownPlayer() {
 	mpvCmd = nil
 }
 
-func PlaySong(songID string, startPaused bool) error {
+// PlaySong loads a song at startAt seconds and returns the path that mpv will
+// report for it.
+func PlaySong(songID string, startPaused bool, startAt float64) (string, error) {
 	log.Printf("[Player] PlaySong called for ID: %s (Paused: %v)", songID, startPaused)
 
 	if mpvClient == nil {
-		return fmt.Errorf("player not initialized")
+		return "", fmt.Errorf("player not initialized")
 	}
 
 	url := api.SubsonicStream(songID) + fmt.Sprintf("&_nonce=%d", time.Now().UnixNano())
-	if err := mpvClient.LoadFile(url, mpv.LoadFileModeReplace); err != nil {
-		return err
+	if err := loadAt(url, startAt); err != nil {
+		return "", err
 	}
 
 	_ = mpvClient.SetProperty("pause", startPaused)
 
-	return nil
+	return url, nil
+}
+
+// loadAt sets the start position as an option of this file only, so that it
+// does not apply to the next track.
+func loadAt(url string, startAt float64) error {
+	if startAt <= 0 {
+		return mpvClient.LoadFile(url, mpv.LoadFileModeReplace)
+	}
+
+	start := fmt.Sprintf("start=%.3f", startAt)
+	resp, err := mpvClient.Exec("loadfile", url, mpv.LoadFileModeReplace, -1, start)
+	if err == nil && resp.Err != "success" {
+		// mpv before 0.38 has no index argument.
+		resp, err = mpvClient.Exec("loadfile", url, mpv.LoadFileModeReplace, start)
+	}
+	if err == nil && resp.Err != "success" {
+		err = fmt.Errorf("mpv could not load the song: %s", resp.Err)
+	}
+	return err
+}
+
+// WaitForPath waits until mpv has switched to path. loadfile returns earlier,
+// and until then mpv still reports the previous file.
+func WaitForPath(path string) {
+	for range 50 {
+		if mpvClient == nil || mpvClient.GetProperty("path") == path {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 }
 
 func EnqueueSong(songID string) error {

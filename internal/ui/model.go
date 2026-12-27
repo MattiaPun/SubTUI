@@ -112,11 +112,14 @@ type model struct {
 	songLinesOffset int
 	lyricsSongID    string
 	lyricsLoading   bool
+
+	handoffState
 }
 
 type HelpModel struct {
-	Width  int
-	Height int
+	Width   int
+	Height  int
+	Handoff bool
 }
 
 type ContentModel struct {
@@ -128,7 +131,8 @@ type BackgroundWrapper struct {
 }
 
 type loginResultMsg struct {
-	err error
+	err     error
+	handoff bool
 }
 
 type songsResultMsg struct {

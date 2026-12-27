@@ -240,12 +240,21 @@ func (m model) handleLoginResult(msg loginResultMsg) (tea.Model, tea.Cmd) {
 		player.SetVolume(api.AppConfig.App.Volume)
 	}
 
-	return m, tea.Batch(
+	cmds := []tea.Cmd{
 		syncPlayerCmd(),
 		getPlaylists(),
 		getPlayQueue(),
 		getStarredCmd(),
-	)
+	}
+
+	if msg.handoff {
+		m.handoff = startHandoff(api.LoadDevice())
+		m.heartbeat = defaultHeartbeat
+		m.helpModel.Handoff = true
+		cmds = append(cmds, m.handoff.wait())
+	}
+
+	return m, tea.Batch(cmds...)
 }
 
 func (m model) handlePlaylistResult(msg playlistResultMsg) (tea.Model, tea.Cmd) {
@@ -303,6 +312,10 @@ func (m model) handleLiveSearchTick(msg liveSearchTickMsg) (tea.Model, tea.Cmd) 
 }
 
 func (m model) handleStatus(msg statusMsg) (tea.Model, tea.Cmd) {
+	if m.handoff != nil && m.loadDone != m.loadSeq {
+		return m, syncPlayerCmd()
+	}
+
 	previousStatus := m.playerStatus
 	m.playerStatus = player.PlayerStatus(msg)
 
@@ -327,6 +340,7 @@ func (m model) handleStatus(msg statusMsg) (tea.Model, tea.Cmd) {
 
 	// Queue ended
 	if m.playerStatus.Path == "" || m.playerStatus.Path == "<nil>" || len(m.queue) == 0 {
+		m.endPlayback(previousStatus.Current)
 		m.queue = []api.Song{}
 		m.lastPlayedSongPath = ""
 
@@ -359,7 +373,9 @@ func (m model) handleStatus(msg statusMsg) (tea.Model, tea.Cmd) {
 	if m.playerStatus.Path != m.lastPlayedSongPath {
 
 		// Update queue index after mpv song change
-		if !strings.Contains(m.playerStatus.Path, "id="+m.queue[m.queueIndex].ID) {
+		if m.handoff != nil {
+			m.followPlayer()
+		} else if !strings.Contains(m.playerStatus.Path, "id="+m.queue[m.queueIndex].ID) {
 			nextIndex := m.queueIndex + 1
 
 			if nextIndex < len(m.queue) {
@@ -374,10 +390,13 @@ func (m model) handleStatus(msg statusMsg) (tea.Model, tea.Cmd) {
 
 		currentSong := m.queue[m.queueIndex]
 		m.lastPlayedSongPath = m.playerStatus.Path // Update previous song
-		m.scrobbled = false                        // Reset scrobble status
+		m.scrobbled = m.loadedScrobble             // Reset scrobble status
+		m.loadedScrobble = false
 
 		// Update current scroble (just the playing now, not a submission)
-		go api.SubsonicScrobble(currentSong.ID, false)
+		if m.handoff == nil || m.gen != 0 {
+			go api.SubsonicScrobble(currentSong.ID, false)
+		}
 
 		// Setup metadata
 		metadata := integration.Metadata{
@@ -472,6 +491,8 @@ func (m model) handleStatus(msg statusMsg) (tea.Model, tea.Cmd) {
 			}
 		}
 	}
+
+	m.reportPlayer()
 
 	return m, tea.Batch(cmds...)
 }
@@ -585,7 +606,7 @@ func (m model) handleShuffledSongs(msg shuffledSongsMsg) (tea.Model, tea.Cmd) {
 	m.queue = shuffledQueue
 	m.loading = false
 
-	return m, m.playQueueIndex(0, false)
+	return m, m.playNewQueue(0)
 }
 
 func (m model) handleCreateShare(msg createShareMsg) (tea.Model, tea.Cmd) {
@@ -617,7 +638,7 @@ func (m model) handleRadio(msg radioResultMsg) (tea.Model, tea.Cmd) {
 	if m.viewMode == viewQueue && m.cursorMain >= len(m.queue) {
 		m.cursorMain = 0
 	}
-	return m, m.playQueueIndex(0, false)
+	return m, m.playNewQueue(0)
 }
 
 func (m model) handleLyrics(msg getLyricsMsg) (tea.Model, tea.Cmd) {
@@ -633,6 +654,11 @@ func (m model) handleLyrics(msg getLyricsMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m model) handlePlayQueueResult(msg playQueueResultMsg) (tea.Model, tea.Cmd) {
+	// The user already started something else
+	if m.handoff != nil && len(m.queue) > 0 {
+		return m, nil
+	}
+
 	for index, song := range msg.result.Entries {
 		m.queue = append(m.queue, song)
 
@@ -660,7 +686,9 @@ func (m model) handleIntegrationPlayPause(msg integration.PlayPauseMsg) (tea.Mod
 }
 
 func (m model) handleIntegrationPlay() (tea.Model, tea.Cmd) {
-	player.SetPause(false)
+	if !m.resumeUnregistered() {
+		player.SetPause(false)
+	}
 	return m, nil
 }
 

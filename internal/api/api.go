@@ -1,10 +1,12 @@
 package api
 
 import (
+	"context"
 	"crypto/md5"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -88,6 +90,16 @@ func redactURL(rawUrl string) string {
 	return parsed.String()
 }
 
+// Helper: Redact the URL that *url.Error includes in its message
+func redactError(err error) error {
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		urlErr.URL = redactURL(urlErr.URL)
+	}
+
+	return err
+}
+
 func subsonicGET(endpoint string, params url.Values) (*SubsonicResponse, error) {
 	baseUrl := AppServerConfig.Server.URL + "/rest" + endpoint
 
@@ -104,13 +116,54 @@ func subsonicGET(endpoint string, params url.Values) (*SubsonicResponse, error) 
 	log.Printf("[API] Request: %s", redactURL(fullUrl))
 	resp, err := httpClient.Get(fullUrl)
 	if err != nil {
+		err = redactError(err)
 		log.Printf("[API] Connection Failed: %v", err)
 		return nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()
 
+	return decodeResponse(resp, redactURL(fullUrl))
+}
+
+// subsonicPOST sends the parameters in the body, as a queue can be too long for
+// a URL.
+func subsonicPOST(endpoint string, params url.Values) (*SubsonicResponse, error) {
+	resp, err := postForm(context.Background(), httpClient, endpoint, params)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	return decodeResponse(resp, endpoint)
+}
+
+func postForm(ctx context.Context, client *http.Client, endpoint string, params url.Values) (*http.Response, error) {
+	form := getAuthParams()
+	for key, values := range params {
+		form[key] = values
+	}
+
+	fullUrl := AppServerConfig.Server.URL + "/rest" + endpoint
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, fullUrl, strings.NewReader(form.Encode()))
+	if err != nil {
+		return nil, redactError(err)
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+	log.Printf("[API] Request: POST %s", redactURL(fullUrl))
+	resp, err := client.Do(req)
+	if err != nil {
+		err = redactError(err)
+		log.Printf("[API] Connection Failed: %v", err)
+		return nil, err
+	}
+
+	return resp, nil
+}
+
+func decodeResponse(resp *http.Response, loggedUrl string) (*SubsonicResponse, error) {
 	if resp.StatusCode != http.StatusOK {
-		log.Printf("[API] HTTP Error: %d | URL: %s", resp.StatusCode, redactURL(fullUrl))
+		log.Printf("[API] HTTP Error: %d | URL: %s", resp.StatusCode, loggedUrl)
 		return nil, fmt.Errorf("server error (HTTP %d)", resp.StatusCode)
 	}
 
@@ -351,6 +404,7 @@ func SubsonicCoverArt(id string, size int) ([]byte, error) {
 	log.Printf("[API] Request: %s", redactURL(url))
 	resp, err := httpClient.Get(url)
 	if err != nil {
+		err = redactError(err)
 		log.Printf("[API] Failed to get cover Art: %v", err)
 		return nil, err
 	}
