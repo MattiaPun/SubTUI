@@ -65,6 +65,10 @@ type HandoffError struct {
 
 func (e *HandoffError) Error() string { return e.Message }
 
+func (e *HandoffError) movedTo(deviceID string) bool {
+	return e.Conflict != nil && e.Conflict.Reason == "moved" && e.Conflict.MovedToDeviceID == deviceID
+}
+
 const codeNoPlayback = 70
 
 func HandoffSupported() bool {
@@ -204,9 +208,10 @@ func (d Device) Sessions() (*PlaybackSnapshot, error) {
 	return &data.Response.PlaybackSessions, nil
 }
 
-// Claim moves the playback of another device to this one.
-func (d Device) Claim(fromDeviceID string) (*PlaybackSession, error) {
-	session, err := d.claim(fromDeviceID)
+// Claim moves the playback of another device to this one. It fails with a
+// conflict if that device no longer has the playback with fromEpoch.
+func (d Device) Claim(fromDeviceID string, fromEpoch int64) (*PlaybackSession, error) {
+	session, err := d.claim(fromDeviceID, fromEpoch)
 
 	var answer *HandoffError
 	if err == nil || errors.As(err, &answer) {
@@ -214,16 +219,19 @@ func (d Device) Claim(fromDeviceID string) (*PlaybackSession, error) {
 	}
 
 	// The response was lost, so the playback may already be here.
-	session, err = d.claim(fromDeviceID)
-	if errors.As(err, &answer) && answer.Code == codeNoPlayback {
-		return d.claim(d.ID)
+	session, err = d.claim(fromDeviceID, fromEpoch)
+	if errors.As(err, &answer) && (answer.Code == codeNoPlayback || answer.movedTo(d.ID)) {
+		return d.claim(d.ID, 0)
 	}
 	return session, err
 }
 
-func (d Device) claim(fromDeviceID string) (*PlaybackSession, error) {
+func (d Device) claim(fromDeviceID string, fromEpoch int64) (*PlaybackSession, error) {
 	params := d.params()
 	params.Set("fromDeviceId", fromDeviceID)
+	if fromEpoch != 0 {
+		params.Set("fromEpoch", strconv.FormatInt(fromEpoch, 10))
+	}
 
 	data, err := handoffPOST("/claimPlayback", params)
 	if err != nil {

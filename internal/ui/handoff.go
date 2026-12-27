@@ -51,7 +51,8 @@ type handoffWrite struct {
 	songID string
 	state  string
 
-	claimFrom string
+	claimFrom  string
+	claimEpoch int64
 
 	done chan struct{} // closed when the write was handled
 }
@@ -205,7 +206,7 @@ func (w *handoffWriter) handle(next handoffWrite) {
 
 	switch {
 	case next.claimFrom != "":
-		session, err := w.device.Claim(next.claimFrom)
+		session, err := w.device.Claim(next.claimFrom, next.claimEpoch)
 		if err == nil {
 			w.gen, w.epoch, w.failed = next.gen, session.Epoch, nil
 		}
@@ -521,6 +522,16 @@ func (m *model) applyClaim(msg handoffClaimMsg) tea.Cmd {
 	if msg.err != nil {
 		m.devicesErr = msg.err.Error()
 		m.showDevices = true
+
+		// This conflict is about the other device, not about our own playback.
+		var answer *api.HandoffError
+		if errors.As(msg.err, &answer) && answer.Conflict != nil {
+			m.devicesErr = "Playback on that device changed, pick again"
+			m.devicesLoading = true
+			m.devices = nil
+			m.cursorPopup = 0
+			return getDevicesCmd(m.handoff.device)
+		}
 		return nil
 	}
 
@@ -645,10 +656,12 @@ func devicesMenu(key string, m model) (tea.Model, tea.Cmd) {
 			break
 		}
 
+		session := m.devices[m.cursorPopup].session
 		m.devicesErr = ""
 		m.claiming = m.handoff.write(handoffWrite{
-			gen:       m.handoff.nextGen(),
-			claimFrom: m.devices[m.cursorPopup].session.DeviceID,
+			gen:        m.handoff.nextGen(),
+			claimFrom:  session.DeviceID,
+			claimEpoch: session.Epoch,
 		})
 		if !m.claiming {
 			m.devicesErr = "The server does not respond"

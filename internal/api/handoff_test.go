@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -70,12 +71,45 @@ func TestClaimAfterLostResponse(t *testing.T) {
 		}
 	})
 
-	session, err := Device{ID: "me"}.Claim("phone")
+	session, err := Device{ID: "me"}.Claim("phone", 0)
 	if err != nil || session.Epoch != 1798389895300 {
 		t.Fatalf("claim = %+v, %v", session, err)
 	}
 	if got := strings.Join(sources, " "); got != "phone phone me" {
 		t.Errorf("claimed from %q", got)
+	}
+}
+
+func TestClaimConflictAfterLostResponse(t *testing.T) {
+	for movedTo, want := range map[string]string{
+		"me":     "phone:7 phone:7 me:",
+		"tablet": "phone:7 phone:7",
+	} {
+		var claims []string
+		serve(t, func(w http.ResponseWriter, r *http.Request) {
+			claims = append(claims, r.FormValue("fromDeviceId")+":"+r.FormValue("fromEpoch"))
+			switch len(claims) {
+			case 1:
+				w.WriteHeader(http.StatusBadGateway)
+			case 2:
+				_, _ = fmt.Fprintf(w, `{"subsonic-response":{"status":"failed","error":{"code":0,"message":"rejected"},
+					"playbackConflict":{"reason":"moved","movedToDeviceId":%q}}}`, movedTo)
+			default:
+				_, _ = fmt.Fprint(w, `{"subsonic-response":{"status":"ok","playbackSession":{"epoch":9,"entry":[{"id":"a"}]}}}`)
+			}
+		})
+
+		session, err := Device{ID: "me"}.Claim("phone", 7)
+		if movedTo == "me" && (err != nil || session.Epoch != 9) {
+			t.Errorf("moved to me: claim = %+v, %v", session, err)
+		}
+		var answer *HandoffError
+		if movedTo != "me" && (!errors.As(err, &answer) || answer.Conflict == nil) {
+			t.Errorf("moved to %s: error = %v", movedTo, err)
+		}
+		if got := strings.Join(claims, " "); got != want {
+			t.Errorf("moved to %s: claims = %q, want %q", movedTo, got, want)
+		}
 	}
 }
 

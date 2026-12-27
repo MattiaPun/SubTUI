@@ -23,7 +23,7 @@ import (
 type fakeServer struct {
 	mu       sync.Mutex
 	epoch    int
-	conflict string // reason for rejecting writes that have an epoch
+	conflict string // reason for rejecting writes that have an epoch, and claims
 	down     bool
 	calls    []call
 }
@@ -60,14 +60,14 @@ func (f *fakeServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	body := `"status":"ok"`
 	switch {
+	case f.conflict != "" && (c.form.Has("epoch") || c.form.Has("fromEpoch")):
+		body = fmt.Sprintf(`"status":"failed","error":{"code":0,"message":"rejected"},
+			"playbackConflict":{"reason":%q,"movedToDeviceId":"phone"}`, f.conflict)
+		f.conflict = ""
 	case c.endpoint == "claimPlayback":
 		f.epoch++
 		body += fmt.Sprintf(`,"playbackSession":{"epoch":%d,"state":"starting","currentIndex":1,"positionMs":60000,
 			"entry":[{"id":"a","duration":100},{"id":"b","duration":100}]}`, f.epoch)
-	case f.conflict != "" && c.form.Has("epoch"):
-		body = fmt.Sprintf(`"status":"failed","error":{"code":0,"message":"rejected"},
-			"playbackConflict":{"reason":%q,"movedToDeviceId":"phone"}`, f.conflict)
-		f.conflict = ""
 	case c.endpoint == "savePlayQueueByIndex" && !c.form.Has("epoch"):
 		f.epoch++
 		fallthrough
@@ -361,7 +361,7 @@ func TestClaim(t *testing.T) {
 	m, f := playing(t, "x")
 	saves := len(f.find("savePlayQueueByIndex"))
 	m.showDevices = true
-	m.devices = []handoffDevice{{session: api.PlaybackSession{DeviceID: "phone"}}}
+	m.devices = []handoffDevice{{session: api.PlaybackSession{DeviceID: "phone", Epoch: 7}}}
 
 	api.AppConfig.Keybinds.Navigation.Select = []string{"enter"}
 	next, _ := devicesMenu("enter", m)
@@ -372,6 +372,10 @@ func TestClaim(t *testing.T) {
 
 	if len(m.queue) != 2 || m.queueIndex != 1 || m.epoch != 102 || m.showDevices {
 		t.Fatalf("queue = %v, index = %d, epoch = %d", m.queue, m.queueIndex, m.epoch)
+	}
+
+	if claim := f.find("claimPlayback")[0]; claim.Get("fromDeviceId") != "phone" || claim.Get("fromEpoch") != "7" {
+		t.Errorf("claim = %v", claim)
 	}
 
 	m = load(m, "p1")
@@ -401,5 +405,40 @@ func TestFailedClaimChangesNothing(t *testing.T) {
 	m = update(m, handoffMsg{handoffClaimMsg{gen: m.handoff.nextGen(), err: &api.HandoffError{Message: "no playback"}}})
 	if m.gen != gen || len(m.queue) != 1 || !m.showDevices || !strings.Contains(devicesContent(m), "no playback") {
 		t.Errorf("gen = %d, queue = %v, overlay = %q", m.gen, m.queue, devicesContent(m))
+	}
+}
+
+func TestClaimConflictKeepsOwnPlayback(t *testing.T) {
+	m, f := playing(t, "x")
+	m.width = 100
+	gen := m.gen
+	f.set(func() { f.conflict = "moved" })
+	m.showDevices = true
+	m.devices = []handoffDevice{{session: api.PlaybackSession{DeviceID: "phone", Epoch: 7}}}
+
+	api.AppConfig.Keybinds.Navigation.Select = []string{"enter"}
+	next, _ := devicesMenu("enter", m)
+	m = next.(model)
+	reload := m.applyClaim((<-m.handoff.msgs).(handoffClaimMsg))
+	if reload == nil {
+		t.Fatal("the device list is not reloaded")
+	}
+	m = update(m, reload())
+
+	if len(f.find("getPlaybackSessions")) != 1 || len(f.find("claimPlayback")) != 1 {
+		t.Errorf("requests = %v", f.calls)
+	}
+	if !m.showDevices || m.devicesLoading || m.claiming || !strings.Contains(devicesContent(m), "pick again") {
+		t.Errorf("overlay = %q", devicesContent(m))
+	}
+	if m.gen != gen || m.epoch != 101 || len(m.queue) != 1 || m.movedTo != "" {
+		t.Errorf("gen = %d, epoch = %d, queue = %v, movedTo = %q", m.gen, m.epoch, m.queue, m.movedTo)
+	}
+
+	m.saveQueueEdit()
+	settle(t, m)
+	saves := f.find("savePlayQueueByIndex")
+	if last := saves[len(saves)-1]; last.Get("epoch") != "101" {
+		t.Errorf("queue after the conflict = %v", last)
 	}
 }
