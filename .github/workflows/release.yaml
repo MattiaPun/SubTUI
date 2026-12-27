@@ -44,3 +44,4 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GH_PAT }}
+          AUR_KEY: ${{ secrets.AUR_KEY }}

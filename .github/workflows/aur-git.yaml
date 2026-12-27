@@ -1,0 +1,45 @@
+name: Publish subtui-git to AUR
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    steps:
+      - name: Install tools
+        run: pacman -Syu --noconfirm git openssh
+
+      - uses: actions/checkout@v4
+
+      - name: Update pkgver and push
+        env:
+          AUR_KEY: ${{ secrets.AUR_KEY }}
+        run: |
+          install -m600 /dev/null /tmp/aur_key
+          printf '%s\n' "$AUR_KEY" > /tmp/aur_key
+          echo 'aur.archlinux.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEuBKrPzbawxA/k2g6NcyV5jmqwJ2s+zpgZGZ7tpLIcN' > /tmp/known_hosts
+          export GIT_SSH_COMMAND='ssh -i /tmp/aur_key -o UserKnownHostsFile=/tmp/known_hosts'
+          git clone ssh://aur@aur.archlinux.org/subtui-git.git /tmp/aur
+
+          # makepkg refuses to run as root
+          useradd -m builder
+          install -d -o builder /tmp/build
+          install -o builder .github/aur/subtui-git/PKGBUILD /tmp/build/
+          cd /tmp/build
+          su builder -c 'makepkg --nobuild --nodeps --noprepare'
+          su builder -c 'makepkg --printsrcinfo' > .SRCINFO
+
+          cp PKGBUILD .SRCINFO /tmp/aur/
+          cd /tmp/aur
+          git add PKGBUILD .SRCINFO
+          git diff --cached --quiet && exit 0
+          git -c user.name=MattiaPun -c user.email=mattia@punjwani.pm commit -m "Update pkgver"
+          git push origin HEAD:master

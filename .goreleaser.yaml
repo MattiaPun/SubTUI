@@ -72,3 +72,63 @@ nfpms:
       - mpv
       
     bindir: /usr/bin
+
+source:
+  enabled: true
+
+# skip_upload: remove once MattiaPun is co-maintainer of the AUR package.
+aurs:
+  - name: subtui-bin
+    skip_upload: true
+    homepage: https://github.com/MattiaPun/SubTUI
+    description: "Lightweight TUI music player for Subsonic-compatible servers"
+    license: "MIT"
+    maintainers:
+      - "Kshamendra Kumar Mishra <kshamendrakumarmishra@gmail.com>"
+    contributors:
+      - "MattiaPun <mattia@punjwani.pm>"
+    private_key: "{{ .Env.AUR_KEY }}"
+    git_url: "ssh://aur@aur.archlinux.org/subtui-bin.git"
+    depends:
+      - mpv
+    provides:
+      - subtui
+    conflicts:
+      - subtui
+      - subtui-git
+    package: |-
+      install -Dm755 subtui "${pkgdir}/usr/bin/subtui"
+      install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/subtui-bin/LICENSE"
+
+aur_sources:
+  - name: subtui
+    skip_upload: true
+    homepage: https://github.com/MattiaPun/SubTUI
+    description: "Lightweight TUI music player for Subsonic-compatible servers"
+    license: "MIT"
+    maintainers:
+      - "aetherherne <aetherherne@gmail.com>"
+    contributors:
+      - "MattiaPun <mattia@punjwani.pm>"
+    private_key: "{{ .Env.AUR_KEY }}"
+    git_url: "ssh://aur@aur.archlinux.org/subtui.git"
+    depends:
+      - mpv
+    makedepends:
+      - go
+    provides:
+      - subtui
+    conflicts:
+      - subtui-bin
+      - subtui-git
+    build: |-
+      export CGO_CPPFLAGS="${CPPFLAGS}"
+      export CGO_CFLAGS="${CFLAGS}"
+      export CGO_CXXFLAGS="${CXXFLAGS}"
+      export CGO_LDFLAGS="${LDFLAGS}"
+      export GOFLAGS="-buildmode=pie -trimpath -mod=readonly -modcacherw"
+      go build -ldflags "-s -w -X main.version=${pkgver}" -o subtui .
+    package: |-
+      install -Dm755 subtui "${pkgdir}/usr/bin/subtui"
+      install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/subtui/LICENSE"
+      install -Dm644 README.md "${pkgdir}/usr/share/doc/subtui/README.md"
