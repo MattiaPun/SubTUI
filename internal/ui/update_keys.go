@@ -1482,7 +1482,7 @@ func mediaCreateShare(m model) tea.Cmd {
 
 		if len(targetList) > 0 {
 			if m.showSelection { // Add selection
-				for i := range m.selectionMap {
+				for _, i := range sortedSelectedIndices(m.selectionMap, len(targetList)) {
 					ids = append(ids, targetList[i].ID)
 				}
 			} else { // Add single song
@@ -1493,7 +1493,7 @@ func mediaCreateShare(m model) tea.Cmd {
 	case displayAlbums: // Albums
 		if len(m.albums) > 0 {
 			if m.showSelection { // Add selection
-				for i := range m.selectionMap {
+				for _, i := range sortedSelectedIndices(m.selectionMap, len(m.albums)) {
 					ids = append(ids, m.albums[i].ID)
 				}
 			} else { // Add single album
@@ -1862,7 +1862,7 @@ func playlistsMenu(key string, m model) (model, tea.Cmd) {
 		}
 
 		if m.showSelection { // Add selection
-			for i := range m.selectionMap {
+			for _, i := range sortedSelectedIndices(m.selectionMap, len(targetList)) {
 				ids = append(ids, targetList[i].ID)
 			}
 		} else { // Add single song
@@ -1919,7 +1919,7 @@ func setRating(m model, rating int) (model, tea.Cmd) {
 		}
 
 		if m.showSelection { // Add selection
-			for i := range m.selectionMap {
+			for _, i := range sortedSelectedIndices(m.selectionMap, len(targetList)) {
 				targetList[i].Rating = rating
 				ids = append(ids, targetList[i].ID)
 			}
@@ -1930,7 +1930,7 @@ func setRating(m model, rating int) (model, tea.Cmd) {
 
 	case displayAlbums:
 		if m.showSelection { // Add selection
-			for i := range m.selectionMap {
+			for _, i := range sortedSelectedIndices(m.selectionMap, len(m.albums)) {
 				m.albums[i].Rating = rating
 				ids = append(ids, m.albums[i].ID)
 			}
@@ -1941,7 +1941,7 @@ func setRating(m model, rating int) (model, tea.Cmd) {
 
 	case displayArtist:
 		if m.showSelection { // Add selection
-			for i := range m.selectionMap {
+			for _, i := range sortedSelectedIndices(m.selectionMap, len(m.artists)) {
 				m.artists[i].Rating = rating
 				ids = append(ids, m.artists[i].ID)
 			}
@@ -2048,7 +2048,7 @@ func selectionIdsGetter(m model) []string {
 
 		if len(targetList) > 0 {
 			if m.showSelection { // Add selection
-				for i := range m.selectionMap {
+				for _, i := range sortedSelectedIndices(m.selectionMap, len(targetList)) {
 					ids = append(ids, targetList[i].ID)
 				}
 			} else { // Add single song
@@ -2059,7 +2059,7 @@ func selectionIdsGetter(m model) []string {
 	case displayAlbums: // Albums
 		if len(m.albums) > 0 {
 			if m.showSelection { // Add selection
-				for i := range m.selectionMap {
+				for _, i := range sortedSelectedIndices(m.selectionMap, len(m.albums)) {
 					ids = append(ids, m.albums[i].ID)
 				}
 			} else { // Add single album
@@ -2070,7 +2070,7 @@ func selectionIdsGetter(m model) []string {
 	case displayArtist: // Artists
 		if len(m.artists) > 0 {
 			if m.showSelection { // Add selection
-				for i := range m.selectionMap {
+				for _, i := range sortedSelectedIndices(m.selectionMap, len(m.artists)) {
 					ids = append(ids, m.artists[i].ID)
 				}
 			} else { // Add single artist

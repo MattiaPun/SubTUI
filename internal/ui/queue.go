@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/MattiaPun/SubTUI/v2/internal/api"
@@ -141,6 +142,17 @@ func (m *model) savePlayQueue() tea.Cmd {
 	return savePlayQueueCmd(ids, currentID)
 }
 
+func sortedSelectedIndices(selectionMap map[int]bool, length int) []int {
+	indices := make([]int, 0, len(selectionMap))
+	for i, selected := range selectionMap {
+		if selected && i >= 0 && i < length {
+			indices = append(indices, i)
+		}
+	}
+	sort.Ints(indices)
+	return indices
+}
+
 func getSelectedSongs(m model) []api.Song {
 	if m.focus == focusMain && cursorInBounds(m) {
 		switch m.viewMode {
@@ -150,7 +162,7 @@ func getSelectedSongs(m model) []api.Song {
 
 				if m.showSelection { // Add selection
 					var songs []api.Song
-					for i := range m.selectionMap {
+					for _, i := range sortedSelectedIndices(m.selectionMap, len(m.songs)) {
 						songs = append(songs, m.songs[i])
 					}
 
@@ -162,7 +174,7 @@ func getSelectedSongs(m model) []api.Song {
 			case displayAlbums:
 				var songs []api.Song
 				if m.showSelection { // Add selection
-					for i := range m.selectionMap {
+					for _, i := range sortedSelectedIndices(m.selectionMap, len(m.albums)) {
 						albumSongs, err := api.SubsonicGetAlbum(m.albums[i].ID)
 						if err == nil {
 							songs = append(songs, albumSongs...)
